@@ -55,7 +55,7 @@
         <button type="button" onclick="window.print()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
           🖨️ Print
         </button>
-        <button type="button" onclick="exportCompleteExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+        <button type="button" onclick="openExcelExportModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
           📊 Export Excel
         </button>
         <button type="button" onclick="exportBackupJSON()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-lg transition">
@@ -144,18 +144,32 @@
       <section id="booking-form-card" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4 no-print">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
           <div>
-            <h2 id="form-heading" class="text-sm sm:text-base font-extrabold text-slate-900">New Room Booking Entry</h2>
-            <p class="text-[11px] text-slate-500">Single room, 4–5 rooms ya sabhi rooms ek saath book karein. Guest ke jaane par Edit / Checkout dabakar baki payment add karein.</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="form-heading" class="text-sm sm:text-base font-extrabold text-slate-900">New Room Booking Entry</h2>
+              <span id="form-type-badge" class="bg-amber-100 text-amber-950 border border-amber-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">📅 Advance Booking</span>
+            </div>
+            <p id="form-subheading" class="text-[11px] text-slate-500">Single room, 4–5 rooms ya sabhi rooms ek saath book karein. Guest ke jaane par Edit / Checkout dabakar baki payment add karein.</p>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" id="btn-undo" onclick="undoForm()" disabled class="bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300">↶ Undo</button>
             <button type="button" id="btn-redo" onclick="redoForm()" disabled class="bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300">↷ Redo</button>
-            <button type="button" onclick="resetBookingForm()" class="bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300">+ New Booking</button>
+            <button type="button" onclick="resetBookingForm('booking')" class="bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300">+ New Booking</button>
+            <button type="button" onclick="openWalkInForm()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shadow-sm border border-sky-700">🚶 Direct Walk-In Room</button>
           </div>
         </div>
 
         <form id="booking-form" onsubmit="handleBookingSubmit(event)" class="space-y-4">
           <input type="hidden" id="editing-id" value="" />
+          <input type="hidden" id="f-entryType" value="booking" />
+          <input type="hidden" id="f-prevCreditFromIds" value="" />
+          <!-- Auto-detected Guest Excess Advance Credit Banner -->
+          <div id="guest-credit-banner" class="hidden bg-purple-50 border-2 border-purple-300 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="text-purple-950">
+              <strong class="font-extrabold">💰 Extra Advance Credit Available!</strong>
+              <span id="guest-credit-banner-text" class="ml-1"></span>
+            </div>
+            <button type="button" id="btn-apply-credit" onclick="applyDetectedGuestCredit()" class="bg-purple-700 hover:bg-purple-600 text-white font-extrabold px-3 py-1.5 rounded-lg text-[11px] shrink-0">Apply Credit Automatically</button>
+          </div>
 
           <!-- Row 1: Guest Details -->
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
@@ -165,11 +179,11 @@
             </div>
             <div class="col-span-2">
               <label class="block font-bold text-slate-700">Name *</label>
-              <input type="text" id="f-name" required placeholder="Guest full name" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white font-semibold" />
+              <input type="text" id="f-name" required oninput="checkGuestExcessCredit()" placeholder="Guest full name" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white font-semibold" />
             </div>
             <div>
               <label class="block font-bold text-slate-700">Mobile No</label>
-              <input type="text" id="f-mobile" placeholder="10-digit mobile" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
+              <input type="text" id="f-mobile" oninput="checkGuestExcessCredit()" placeholder="10-digit mobile" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
             </div>
             <div>
               <label class="block font-bold text-slate-700">Address / District</label>
@@ -274,19 +288,51 @@
             </div>
           </div>
 
-          <!-- Row 5: Checkout Payment & Live Auto-Calculated Totals -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-xs">
-            <div class="lg:col-span-4 flex flex-wrap items-end gap-2">
-              <div class="flex-1 min-w-[140px]">
+          <!-- Row 4B: Custom Extra Services Add-On (Dynamic Rows) -->
+          <div class="bg-sky-50/60 border border-sky-200 rounded-xl p-3 space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="font-extrabold uppercase tracking-wider text-sky-950">Custom Extra Services Add-On (Bonfire, Laundry, Cake, Cab, etc.)</span>
+                <span id="extra-services-sum-badge" class="ml-2 text-[11px] font-bold text-sky-800">₹0.00</span>
+              </div>
+              <button type="button" onclick="addExtraServiceRow()" class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-2.5 py-1 rounded text-[11px]">+ Add Extra Service</button>
+            </div>
+            <div id="extra-services-rows" class="space-y-1.5"></div>
+          </div>
+
+          <!-- Row 5: Checkout Settlement, Prev. Credit & Live Auto-Calculated Totals -->
+          <div class="space-y-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-xs">
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 items-end">
+              <div>
                 <label class="block font-bold text-emerald-900">Checkout / Baki Payment (₹)</label>
                 <input type="number" step="0.01" min="0" id="f-checkoutPaid" value="0" oninput="recalcForm()" class="mt-1 w-full rounded-lg border border-emerald-400 px-2.5 py-1.5 bg-white font-extrabold text-emerald-950" />
               </div>
-              <button type="button" onclick="markBookingFullyPaid()" class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] shrink-0">
+              <div>
+                <label class="block font-bold text-emerald-900">Settlement Date</label>
+                <input type="date" id="f-settlementDate" onchange="recalcForm()" class="mt-1 w-full rounded-lg border border-emerald-300 px-2 py-1.5 bg-white" />
+              </div>
+              <div>
+                <label class="block font-bold text-emerald-900">Settlement Mode</label>
+                <select id="f-settlementMode" onchange="recalcForm()" class="mt-1 w-full rounded-lg border border-emerald-300 px-2 py-1.5 bg-white font-semibold">
+                  <option value="">Select Mode</option>
+                  <option value="Cash">Cash</option>
+                  <option value="UPI / QR">UPI / QR</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Card">Card</option>
+                  <option value="Credit Adjusted">Credit Adjusted</option>
+                  <option value="Mixed (Cash + UPI)">Mixed (Cash + UPI)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-purple-900">Prev. Credit Adjusted (₹)</label>
+                <input type="number" step="0.01" min="0" id="f-prevCreditApplied" value="0" oninput="recalcForm()" class="mt-1 w-full rounded-lg border border-purple-300 px-2.5 py-1.5 bg-purple-50/60 font-bold text-purple-950" />
+              </div>
+              <button type="button" onclick="markBookingFullyPaid()" class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] h-[34px]">
                 ✓ Mark Fully Paid
               </button>
             </div>
 
-            <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               <div class="bg-white rounded-lg border border-slate-200 px-2.5 py-1.5">
                 <span class="block text-[9.5px] font-bold uppercase text-slate-400">Total Discount</span>
                 <strong id="live-total-disc" class="text-xs font-extrabold text-emerald-700">₹0.00</strong>
@@ -311,13 +357,21 @@
                 <span class="block text-[9.5px] font-bold uppercase text-emerald-900">Total Received</span>
                 <strong id="live-received" class="text-xs font-extrabold text-emerald-900">₹0.00</strong>
               </div>
+              <div class="bg-purple-50 rounded-lg border border-purple-300 px-2.5 py-1.5">
+                <span class="block text-[9.5px] font-bold uppercase text-purple-800">Excess Credit</span>
+                <strong id="live-excess-credit" class="text-xs font-extrabold text-purple-900">₹0.00</strong>
+              </div>
+            </div>
+
+            <div id="live-settlement-summary" class="bg-white border border-emerald-200 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-slate-700">
+              Settlement Summary: Auto-generated as you fill booking &amp; payment details.
             </div>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
             <input type="text" id="f-notes" placeholder="Optional note (e.g. Payment mode UPI/Cash, extra instructions...)" class="flex-1 min-w-[240px] rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white" />
             <div class="flex items-center gap-2">
-              <button type="button" onclick="resetBookingForm()" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700">Clear</button>
+              <button type="button" onclick="resetBookingForm('booking')" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700">Clear</button>
               <button type="submit" id="btn-save-booking" class="px-6 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow">💾 Save Booking</button>
             </div>
           </div>
@@ -326,6 +380,8 @@
 
       <!-- Filters & Search Bar -->
       <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-3">
+        <!-- 1-Click Separate Data Views -->
+        <div id="ledger-segment-pills" class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-200 no-print"></div>
         <div class="flex flex-wrap items-center justify-between gap-2 no-print">
           <div class="flex flex-wrap items-center gap-2">
             <select id="filter-room" onchange="renderAll()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold">
@@ -375,6 +431,9 @@
                 <th class="py-2 px-2 text-right bg-slate-800">Total Bill</th>
                 <th class="py-2 px-2 text-right bg-rose-900">Balance Amt</th>
                 <th class="py-2 px-2 text-right bg-emerald-900">Total Received</th>
+                <th class="py-2 px-2 text-right bg-purple-900">Prev. Credit / Excess</th>
+                <th class="py-2 px-2">Type</th>
+                <th class="py-2 px-2">Settlement Summary</th>
                 <th class="py-2 px-2">Status</th>
                 <th class="py-2 px-2 text-center no-print">Actions</th>
               </tr>
@@ -632,6 +691,57 @@
     </div>
   </div>
 
+  <!-- Custom Selective Excel Export Modal -->
+  <div id="excel-export-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div>
+          <h3 class="font-extrabold text-base text-slate-900">📊 Custom Selective Excel Export</h3>
+          <p class="text-[11px] text-slate-500">Apni marzi ke hisab se data scope, sheets aur exact columns select karke Excel (.xlsx) download karein.</p>
+        </div>
+        <button type="button" onclick="closeExcelExportModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+          <label class="block font-extrabold text-slate-800">1. Data Scope Chunein</label>
+          <select id="exp-scope" class="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white font-semibold">
+            <option value="filtered">Current Filtered View</option>
+            <option value="all">All Entries (Poora Data)</option>
+            <option value="booking">Advance Bookings Only</option>
+            <option value="walkin">Direct Walk-Ins Only</option>
+            <option value="checkedout">Checked-Out (Completely Done) Only</option>
+          </select>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+          <span class="block font-extrabold text-slate-800">2. Excel Sheets Include Karein</span>
+          <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+            <label class="inline-flex items-center gap-1.5 font-semibold"><input type="checkbox" id="exp-sheet-ledger" checked class="accent-emerald-600" /> Ledger Sheet</label>
+            <label class="inline-flex items-center gap-1.5 font-semibold"><input type="checkbox" id="exp-sheet-room" checked class="accent-emerald-600" /> Room-Wise</label>
+            <label class="inline-flex items-center gap-1.5 font-semibold"><input type="checkbox" id="exp-sheet-month" checked class="accent-emerald-600" /> Month-Wise</label>
+            <label class="inline-flex items-center gap-1.5 font-semibold"><input type="checkbox" id="exp-sheet-year" checked class="accent-emerald-600" /> Yearly</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-extrabold text-slate-800">3. Ledger Columns Select Karein</span>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="setAllExportCols(true)" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold px-2 py-0.5 rounded text-[11px]">Select All</button>
+            <button type="button" onclick="setAllExportCols(false)" class="bg-white hover:bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded border border-slate-300 text-[11px]">Clear All</button>
+          </div>
+        </div>
+        <div id="exp-cols-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t">
+        <button type="button" onclick="closeExcelExportModal()" class="px-4 py-2 rounded-lg border text-xs font-semibold">Cancel</button>
+        <button type="button" onclick="runCustomExcelExport()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow">⬇ Download Excel (.xlsx)</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // ISOLATED STORAGE KEYS (Will NOT conflict with Billing / Inventory apps)
@@ -688,6 +798,10 @@
     let selectedRoomDetailNo = '';
     // Array of { roomNo, tariffPerNight, discPerNight }
     let formSelectedRooms = [];
+    // Array of { name, amount }
+    let formExtraServices = [];
+    let activeLedgerSegment = 'ALL'; // ALL | booking | walkin | checkedout | complimentary | cancelled
+    let detectedCreditInfo = { total: 0, ids: [], label: '' };
 
     // Form Undo / Redo Stacks
     let undoStack = [];
@@ -807,17 +921,47 @@
       const driverBed = num(b.driverBed);
       const addlBed = num(b.addlBed);
       const mealsDrinks = num(b.mealsDrinks);
-      const otherServices = num(b.otherServices);
+      const extraItems = Array.isArray(b.extraServiceItems) ? b.extraServiceItems : [];
+      const customExtrasTotal = extraItems.reduce((sum, it) => sum + num(it.amount), 0);
+      const customExtrasStr = extraItems.filter(it => (it.name || '').trim() || num(it.amount) > 0).map(it => `${(it.name || 'Service').trim()} (₹${num(it.amount).toFixed(0)})`).join(', ');
+      const otherServicesBase = num(b.otherServices);
+      const otherServices = otherServicesBase + customExtrasTotal;
       const extrasTotal = airportPickup + driverBed + addlBed + mealsDrinks + otherServices;
 
       const status = b.status || 'Booked';
+      const entryType = b.entryType === 'walkin' ? 'walkin' : 'booking';
       const isCancelledOrComp = (status === 'Booking Cancel' || status === 'Complimentary');
 
       const totalBill = isCancelledOrComp ? 0 : (tariffAfterDisc + extrasTotal);
       const advanceAmt = num(b.advanceAmt);
       const checkoutPaid = num(b.checkoutPaid);
+      const prevCreditApplied = num(b.prevCreditApplied);
       const totalReceived = advanceAmt + checkoutPaid;
-      const balanceAmt = isCancelledOrComp ? 0 : Math.max(0, totalBill - totalReceived);
+      const effectivePaid = totalReceived + prevCreditApplied;
+      const balanceAmt = isCancelledOrComp ? 0 : Math.max(0, totalBill - effectivePaid);
+      const excessCredit = isCancelledOrComp ? Math.max(0, totalReceived) : Math.max(0, effectivePaid - totalBill);
+
+      const refD = b.checkIn || b.bookingDate || '';
+      const monthLabel = refD.length >= 7 ? (() => {
+        const mm = refD.slice(5, 7);
+        const yy = refD.slice(0, 4);
+        const found = CY_MONTHS.find(m => m.code === mm);
+        return found ? `${found.label} ${yy}` : refD.slice(0, 7);
+      })() : '-';
+
+      const parts = [`${entryType === 'walkin' ? 'Walk-In' : 'Booking'}: ${monthLabel}`];
+      if (advanceAmt > 0) parts.push(`Adv: ₹${advanceAmt.toFixed(0)}${b.advanceDate ? ' (' + formatDMY(b.advanceDate) + ')' : ''}`);
+      else parts.push('No Adv');
+      if (prevCreditApplied > 0) parts.push(`Prev Credit: ₹${prevCreditApplied.toFixed(0)}`);
+      if (checkoutPaid > 0 || b.settlementDate || b.settlementMode) {
+        const modeTxt = b.settlementMode ? ` via ${b.settlementMode}` : '';
+        const dtTxt = b.settlementDate ? ` on ${formatDMY(b.settlementDate)}` : '';
+        parts.push(`Settled: ₹${checkoutPaid.toFixed(0)}${modeTxt}${dtTxt}`);
+      } else if (!isCancelledOrComp && balanceAmt > 0) {
+        parts.push(`Pending: ₹${balanceAmt.toFixed(0)}`);
+      }
+      if (excessCredit > 0) parts.push(`Excess Credit: ₹${excessCredit.toFixed(0)}`);
+      const settlementSummary = parts.join(' | ');
 
       return {
         nights,
@@ -834,13 +978,21 @@
         driverBed,
         addlBed,
         mealsDrinks,
+        otherServicesBase,
+        customExtrasTotal,
+        customExtrasStr,
         otherServices,
         extrasTotal,
         totalBill,
         advanceAmt,
         checkoutPaid,
+        prevCreditApplied,
+        effectivePaid,
         totalReceived,
         balanceAmt,
+        excessCredit,
+        entryType,
+        settlementSummary,
         status,
         isCancelledOrComp
       };
@@ -928,21 +1080,66 @@
       const q = (document.getElementById('filter-search').value || '').trim().toLowerCase();
 
       return base.filter(b => {
+        const eType = b.entryType === 'walkin' ? 'walkin' : 'booking';
+        const st = b.status || 'Booked';
+        const okSeg =
+          activeLedgerSegment === 'ALL' ||
+          (activeLedgerSegment === 'booking' && eType === 'booking') ||
+          (activeLedgerSegment === 'walkin' && eType === 'walkin') ||
+          (activeLedgerSegment === 'checkedout' && st === 'Completely Done') ||
+          (activeLedgerSegment === 'complimentary' && st === 'Complimentary') ||
+          (activeLedgerSegment === 'cancelled' && st === 'Booking Cancel');
         const okRoom = rFilter === 'ALL' || (b.rooms || []).some(r => r.roomNo === rFilter);
-        const okStatus = sFilter === 'ALL' || (b.status || 'Booked') === sFilter;
+        const okStatus = sFilter === 'ALL' || st === sFilter;
         const okDate = !dFilter || (b.checkIn && b.checkOut && dFilter >= b.checkIn && dFilter < b.checkOut) || b.checkIn === dFilter;
         const text = [
-          b.sno, b.name, b.mobile, b.address, b.status,
+          b.sno, b.name, b.mobile, b.address, b.status, eType,
           formatDMY(b.checkIn), formatDMY(b.checkOut), formatDMY(b.bookingDate),
           (b.rooms || []).map(r => r.roomNo).join(' '),
+          b.settlementMode || '',
           b.notes || ''
         ].join(' ').toLowerCase();
         const okQ = !q || text.includes(q);
-        return okRoom && okStatus && okDate && okQ;
+        return okSeg && okRoom && okStatus && okDate && okQ;
       }).sort((a, b) => (a.checkIn || '').localeCompare(b.checkIn || '') || (a.sno || '').localeCompare(b.sno || ''));
     }
 
+    function setLedgerSegment(seg) {
+      activeLedgerSegment = seg;
+      renderAll();
+    }
+
+    function renderLedgerSegmentPills() {
+      const container = document.getElementById('ledger-segment-pills');
+      if (!container) return;
+      const base = getGlobalFilteredBookings(false, false);
+      const cnt = {
+        ALL: base.length,
+        booking: base.filter(b => (b.entryType === 'walkin' ? 'walkin' : 'booking') === 'booking').length,
+        walkin: base.filter(b => b.entryType === 'walkin').length,
+        checkedout: base.filter(b => (b.status || 'Booked') === 'Completely Done').length,
+        complimentary: base.filter(b => (b.status || 'Booked') === 'Complimentary').length,
+        cancelled: base.filter(b => (b.status || 'Booked') === 'Booking Cancel').length
+      };
+      const defs = [
+        { k: 'ALL', label: 'All Entries' },
+        { k: 'booking', label: '📅 Bookings Only' },
+        { k: 'walkin', label: '🚶 Direct Walk-Ins' },
+        { k: 'checkedout', label: '✅ Checked-Out' },
+        { k: 'complimentary', label: '🎁 Complimentary' },
+        { k: 'cancelled', label: '❌ Cancelled' }
+      ];
+      container.innerHTML = defs.map(d => {
+        const active = activeLedgerSegment === d.k;
+        const cls = active
+          ? (d.k === 'walkin' ? 'bg-sky-600 text-white border-sky-700' : d.k === 'checkedout' ? 'bg-emerald-700 text-white border-emerald-800' : 'bg-slate-900 text-white border-slate-900')
+          : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300';
+        return `<button type="button" onclick="setLedgerSegment('${d.k}')" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ${cls}">${d.label} <span class="ml-1 opacity-85">(${cnt[d.k]})</span></button>`;
+      }).join('');
+    }
+
     function resetLedgerFilters() {
+      activeLedgerSegment = 'ALL';
       document.getElementById('filter-room').value = 'ALL';
       document.getElementById('filter-status').value = 'ALL';
       document.getElementById('filter-date').value = '';
@@ -1125,9 +1322,182 @@
       recalcForm();
     }
 
+    // =========================================================================
+    // CUSTOM EXTRA SERVICES ADD-ON ROWS
+    // =========================================================================
+    function renderExtraServicesUI() {
+      const box = document.getElementById('extra-services-rows');
+      if (!box) return;
+      if (formExtraServices.length === 0) {
+        box.innerHTML = `<p class="text-[11px] text-sky-800/80">Koi custom extra service add nahi hai. "+ Add Extra Service" click karke Bonfire, Laundry, Cake, Cab wagairah add karein.</p>`;
+      } else {
+        box.innerHTML = formExtraServices.map((it, idx) => `
+          <div class="grid grid-cols-12 gap-2 items-center bg-white border border-sky-200 rounded-lg px-2 py-1.5">
+            <div class="col-span-7 sm:col-span-8">
+              <input type="text" value="${escapeHtml(it.name || '')}" placeholder="Service name (e.g. Bonfire, Laundry)" oninput="updateExtraServiceRow(${idx}, 'name', this.value)"
+                class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-semibold" />
+            </div>
+            <div class="col-span-4 sm:col-span-3">
+              <input type="number" step="0.01" min="0" value="${num(it.amount)}" placeholder="Amount ₹" oninput="updateExtraServiceRow(${idx}, 'amount', this.value)"
+                class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-bold text-right" />
+            </div>
+            <div class="col-span-1 text-right">
+              <button type="button" onclick="removeExtraServiceRow(${idx})" class="text-rose-600 hover:bg-rose-100 rounded px-1.5 py-0.5 font-bold">✕</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      const sum = formExtraServices.reduce((s, it) => s + num(it.amount), 0);
+      const badge = document.getElementById('extra-services-sum-badge');
+      if (badge) badge.textContent = fmtMoney(sum);
+    }
+
+    function addExtraServiceRow() {
+      formExtraServices.push({ name: '', amount: 0 });
+      renderExtraServicesUI();
+      recalcForm();
+      scheduleSnap();
+    }
+
+    function updateExtraServiceRow(idx, field, val) {
+      if (!formExtraServices[idx]) return;
+      formExtraServices[idx][field] = field === 'amount' ? num(val) : val;
+      const sum = formExtraServices.reduce((s, it) => s + num(it.amount), 0);
+      const badge = document.getElementById('extra-services-sum-badge');
+      if (badge) badge.textContent = fmtMoney(sum);
+      recalcForm();
+    }
+
+    function removeExtraServiceRow(idx) {
+      formExtraServices.splice(idx, 1);
+      renderExtraServicesUI();
+      recalcForm();
+      scheduleSnap();
+    }
+
+    // =========================================================================
+    // GUEST EXCESS ADVANCE CREDIT AUTO-DETECT & CARRY-FORWARD
+    // =========================================================================
+    function getGuestCreditUsedById(excludeId) {
+      const used = {};
+      bookings.forEach(b => {
+        if (b.id === excludeId) return;
+        const amt = num(b.prevCreditApplied);
+        if (amt <= 0) return;
+        const ids = Array.isArray(b.prevCreditFromIds) ? b.prevCreditFromIds : [];
+        if (ids.length === 1) {
+          used[ids[0]] = (used[ids[0]] || 0) + amt;
+        } else if (ids.length > 1) {
+          let rem = amt;
+          ids.forEach(srcId => {
+            if (rem <= 0) return;
+            const srcB = bookings.find(x => x.id === srcId);
+            if (!srcB) return;
+            const avail = Math.max(0, computeBooking(srcB).excessCredit - (used[srcId] || 0));
+            const take = Math.min(avail, rem);
+            used[srcId] = (used[srcId] || 0) + take;
+            rem -= take;
+          });
+        }
+      });
+      return used;
+    }
+
+    function checkGuestExcessCredit() {
+      const banner = document.getElementById('guest-credit-banner');
+      if (!banner) return;
+      const editId = document.getElementById('editing-id').value || '';
+      const rawMobile = (document.getElementById('f-mobile').value || '').replace(/\D/g, '');
+      const rawName = (document.getElementById('f-name').value || '').trim().toLowerCase();
+      if (rawMobile.length < 7 && rawName.length < 3) {
+        banner.classList.add('hidden');
+        detectedCreditInfo = { total: 0, ids: [], label: '' };
+        return;
+      }
+      const usedMap = getGuestCreditUsedById(editId);
+      let totalAvail = 0;
+      const srcIds = [];
+      const srcLabels = [];
+      bookings.forEach(b => {
+        if (b.id === editId) return;
+        const bm = (b.mobile || '').replace(/\D/g, '');
+        const bn = (b.name || '').trim().toLowerCase();
+        const match = (rawMobile.length >= 7 && bm && bm === rawMobile) || (rawName.length >= 3 && bn && bn === rawName);
+        if (!match) return;
+        const c = computeBooking(b);
+        const avail = Math.max(0, c.excessCredit - (usedMap[b.id] || 0));
+        if (avail > 0.01) {
+          totalAvail += avail;
+          srcIds.push(b.id);
+          srcLabels.push(`S.No. ${b.sno} (${fmtMoney(avail)})`);
+        }
+      });
+      if (totalAvail > 0.01) {
+        detectedCreditInfo = { total: Number(totalAvail.toFixed(2)), ids: srcIds, label: srcLabels.join(', ') };
+        document.getElementById('guest-credit-banner-text').textContent =
+          `${fmtMoney(totalAvail)} available from ${srcLabels.join(', ')}`;
+        banner.classList.remove('hidden');
+      } else {
+        detectedCreditInfo = { total: 0, ids: [], label: '' };
+        banner.classList.add('hidden');
+      }
+    }
+
+    function applyDetectedGuestCredit() {
+      if (detectedCreditInfo.total <= 0) return;
+      document.getElementById('f-prevCreditApplied').value = detectedCreditInfo.total.toFixed(2);
+      document.getElementById('f-prevCreditFromIds').value = detectedCreditInfo.ids.join(',');
+      if (!document.getElementById('f-settlementMode').value) {
+        document.getElementById('f-settlementMode').value = 'Credit Adjusted';
+      }
+      recalcForm();
+      scheduleSnap();
+    }
+
+    // =========================================================================
+    // FORM MODE (ADVANCE BOOKING vs DIRECT WALK-IN ROOM)
+    // =========================================================================
+    function applyFormModeVisuals(entryType) {
+      const card = document.getElementById('booking-form-card');
+      const badge = document.getElementById('form-type-badge');
+      const heading = document.getElementById('form-heading');
+      const sub = document.getElementById('form-subheading');
+      const btn = document.getElementById('btn-save-booking');
+      const isEdit = !!document.getElementById('editing-id').value;
+      if (entryType === 'walkin') {
+        card.classList.remove('border-slate-200');
+        card.classList.add('border-sky-400', 'ring-2', 'ring-sky-100');
+        badge.className = 'bg-sky-100 text-sky-950 border border-sky-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase';
+        badge.textContent = '🚶 Direct Walk-In Room';
+        if (!isEdit) {
+          heading.textContent = 'Direct Walk-In Room Check-In';
+          btn.textContent = '🚶 Save Walk-In Check-In';
+        }
+        sub.textContent = 'Bina advance booking ke direct aaye guest ko room dein — data alag "Direct Walk-Ins" tab/filter me dikhega.';
+      } else {
+        card.classList.remove('border-sky-400', 'ring-2', 'ring-sky-100');
+        card.classList.add('border-slate-200');
+        badge.className = 'bg-amber-100 text-amber-950 border border-amber-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase';
+        badge.textContent = '📅 Advance Booking';
+        if (!isEdit) {
+          heading.textContent = 'New Room Booking Entry';
+          btn.textContent = '💾 Save Booking';
+        }
+        sub.textContent = 'Single room, 4–5 rooms ya sabhi rooms ek saath book karein. Guest ke jaane par Edit / Checkout dabakar baki payment add karein.';
+      }
+    }
+
+    function openWalkInForm() {
+      switchViewTab('ledger');
+      resetBookingForm('walkin');
+      document.getElementById('booking-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function readFormDraft() {
+      const fromIdsRaw = (document.getElementById('f-prevCreditFromIds').value || '').trim();
       return {
         id: document.getElementById('editing-id').value || '',
+        entryType: document.getElementById('f-entryType').value === 'walkin' ? 'walkin' : 'booking',
         sno: document.getElementById('f-sno').value,
         name: document.getElementById('f-name').value.trim(),
         mobile: document.getElementById('f-mobile').value.trim(),
@@ -1139,6 +1509,7 @@
         nights: Math.max(1, parseInt(document.getElementById('f-nights').value, 10) || 1),
         status: document.getElementById('f-status').value,
         rooms: formSelectedRooms.map(r => ({ ...r })),
+        extraServiceItems: formExtraServices.map(it => ({ name: (it.name || '').trim(), amount: num(it.amount) })),
         advanceAmt: num(document.getElementById('f-advanceAmt').value),
         advanceDate: document.getElementById('f-advanceDate').value,
         airportPickup: num(document.getElementById('f-airportPickup').value),
@@ -1147,6 +1518,10 @@
         mealsDrinks: num(document.getElementById('f-mealsDrinks').value),
         otherServices: num(document.getElementById('f-otherServices').value),
         checkoutPaid: num(document.getElementById('f-checkoutPaid').value),
+        settlementDate: document.getElementById('f-settlementDate').value,
+        settlementMode: document.getElementById('f-settlementMode').value,
+        prevCreditApplied: num(document.getElementById('f-prevCreditApplied').value),
+        prevCreditFromIds: fromIdsRaw ? fromIdsRaw.split(',').filter(Boolean) : [],
         notes: document.getElementById('f-notes').value.trim()
       };
     }
@@ -1159,6 +1534,10 @@
       document.getElementById('live-total-bill').textContent = fmtMoney(c.totalBill);
       document.getElementById('live-balance').textContent = fmtMoney(c.balanceAmt);
       document.getElementById('live-received').textContent = fmtMoney(c.totalReceived);
+      const exEl = document.getElementById('live-excess-credit');
+      if (exEl) exEl.textContent = fmtMoney(c.excessCredit);
+      const sumEl = document.getElementById('live-settlement-summary');
+      if (sumEl) sumEl.textContent = `Settlement Summary: ${c.settlementSummary}`;
       const nights = c.nights;
       formSelectedRooms.forEach((r, idx) => {
         const el = document.getElementById(`froom-net-${idx}`);
@@ -1170,19 +1549,23 @@
       const draft = readFormDraft();
       if (draft.status === 'Booking Cancel' || draft.status === 'Complimentary') return;
       const c = computeBooking(draft);
-      const needed = Math.max(0, c.totalBill - c.advanceAmt);
+      const needed = Math.max(0, c.totalBill - c.advanceAmt - c.prevCreditApplied);
       document.getElementById('f-checkoutPaid').value = needed.toFixed(2);
+      if (!document.getElementById('f-settlementDate').value) {
+        document.getElementById('f-settlementDate').value = todayISO();
+      }
       document.getElementById('f-status').value = 'Completely Done';
       recalcForm();
       scheduleSnap();
     }
 
-    function resetBookingForm() {
+    function resetBookingForm(mode) {
+      const entryType = mode === 'walkin' ? 'walkin' : 'booking';
       const today = todayISO();
       const tomorrow = addDaysISO(today, 1);
       document.getElementById('editing-id').value = '';
-      document.getElementById('form-heading').textContent = 'New Room Booking Entry';
-      document.getElementById('btn-save-booking').textContent = '💾 Save Booking';
+      document.getElementById('f-entryType').value = entryType;
+      document.getElementById('f-prevCreditFromIds').value = '';
       document.getElementById('f-sno').value = getNextSNo(today);
       document.getElementById('f-name').value = '';
       document.getElementById('f-mobile').value = '';
@@ -1192,7 +1575,7 @@
       document.getElementById('f-checkIn').value = today;
       document.getElementById('f-checkOut').value = tomorrow;
       document.getElementById('f-nights').value = 1;
-      document.getElementById('f-status').value = 'Booked';
+      document.getElementById('f-status').value = entryType === 'walkin' ? 'Checked-In' : 'Booked';
       document.getElementById('f-advanceAmt').value = 0;
       document.getElementById('f-advanceDate').value = '';
       document.getElementById('f-airportPickup').value = 0;
@@ -1201,9 +1584,18 @@
       document.getElementById('f-mealsDrinks').value = 0;
       document.getElementById('f-otherServices').value = 0;
       document.getElementById('f-checkoutPaid').value = 0;
+      document.getElementById('f-settlementDate').value = '';
+      document.getElementById('f-settlementMode').value = '';
+      document.getElementById('f-prevCreditApplied').value = 0;
       document.getElementById('f-notes').value = '';
       formSelectedRooms = [];
+      formExtraServices = [];
+      detectedCreditInfo = { total: 0, ids: [], label: '' };
+      const banner = document.getElementById('guest-credit-banner');
+      if (banner) banner.classList.add('hidden');
+      applyFormModeVisuals(entryType);
       renderRoomSelectorUI();
+      renderExtraServicesUI();
       recalcForm();
       lastSnap = JSON.stringify(readFormDraft());
     }
@@ -1241,7 +1633,7 @@
       }
       saveBookings();
       populateYearFilterDropdown();
-      resetBookingForm();
+      resetBookingForm('booking');
       renderAll();
     }
 
@@ -1249,7 +1641,11 @@
       const b = bookings.find(x => x.id === id);
       if (!b) return;
       switchViewTab('ledger');
+      const eType = b.entryType === 'walkin' ? 'walkin' : 'booking';
       document.getElementById('editing-id').value = b.id;
+      document.getElementById('f-entryType').value = eType;
+      document.getElementById('f-prevCreditFromIds').value = Array.isArray(b.prevCreditFromIds) ? b.prevCreditFromIds.join(',') : '';
+      applyFormModeVisuals(eType);
       document.getElementById('form-heading').textContent = `Edit / Checkout Settlement — S.No. ${b.sno} (${b.name})`;
       document.getElementById('btn-save-booking').textContent = '💾 Update Booking';
       document.getElementById('f-sno').value = b.sno || '';
@@ -1270,10 +1666,16 @@
       document.getElementById('f-mealsDrinks').value = num(b.mealsDrinks);
       document.getElementById('f-otherServices').value = num(b.otherServices);
       document.getElementById('f-checkoutPaid').value = num(b.checkoutPaid);
+      document.getElementById('f-settlementDate').value = b.settlementDate || '';
+      document.getElementById('f-settlementMode').value = b.settlementMode || '';
+      document.getElementById('f-prevCreditApplied').value = num(b.prevCreditApplied);
       document.getElementById('f-notes').value = b.notes || '';
       formSelectedRooms = (b.rooms || []).map(r => ({ ...r }));
+      formExtraServices = Array.isArray(b.extraServiceItems) ? b.extraServiceItems.map(it => ({ ...it })) : [];
       renderRoomSelectorUI();
+      renderExtraServicesUI();
       recalcForm();
+      checkGuestExcessCredit();
       lastSnap = JSON.stringify(readFormDraft());
       document.getElementById('booking-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1336,10 +1738,18 @@
         document.getElementById('f-addlBed').value = d.addlBed || 0;
         document.getElementById('f-mealsDrinks').value = d.mealsDrinks || 0;
         document.getElementById('f-otherServices').value = d.otherServices || 0;
+        document.getElementById('f-entryType').value = d.entryType === 'walkin' ? 'walkin' : 'booking';
+        document.getElementById('f-prevCreditFromIds').value = Array.isArray(d.prevCreditFromIds) ? d.prevCreditFromIds.join(',') : '';
         document.getElementById('f-checkoutPaid').value = d.checkoutPaid || 0;
+        document.getElementById('f-settlementDate').value = d.settlementDate || '';
+        document.getElementById('f-settlementMode').value = d.settlementMode || '';
+        document.getElementById('f-prevCreditApplied').value = d.prevCreditApplied || 0;
         document.getElementById('f-notes').value = d.notes || '';
         formSelectedRooms = (d.rooms || []).map(r => ({ ...r }));
+        formExtraServices = Array.isArray(d.extraServiceItems) ? d.extraServiceItems.map(it => ({ ...it })) : [];
+        applyFormModeVisuals(d.entryType === 'walkin' ? 'walkin' : 'booking');
         renderRoomSelectorUI();
+        renderExtraServicesUI();
         recalcForm();
         lastSnap = JSON.stringify(readFormDraft());
       } finally {
@@ -1401,7 +1811,7 @@
       document.getElementById('ledger-count-badge').textContent = `${list.length} Record${list.length === 1 ? '' : 's'}`;
 
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="26" class="py-8 text-center text-slate-400">No bookings found for this filter.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="29" class="py-8 text-center text-slate-400">No bookings found for this filter.</td></tr>`;
         tfoot.innerHTML = '';
         return;
       }
@@ -1450,6 +1860,9 @@
           <td class="py-2 px-2 text-right font-extrabold bg-slate-50">${c.totalBill.toFixed(2)}</td>
           <td class="py-2 px-2 text-right font-extrabold text-rose-700 bg-rose-50/40">${c.balanceAmt.toFixed(2)}</td>
           <td class="py-2 px-2 text-right font-extrabold text-emerald-800 bg-emerald-50/40">${c.totalReceived.toFixed(2)}</td>
+          <td class="py-2 px-2 text-right bg-purple-50/40 text-purple-900 font-semibold">${c.prevCreditApplied > 0 ? `<div class="text-[10px]">Used: ₹${c.prevCreditApplied.toFixed(0)}</div>` : ''}${c.excessCredit > 0 ? `<div class="text-[10px] font-extrabold text-purple-800">Credit: ₹${c.excessCredit.toFixed(0)}</div>` : (c.prevCreditApplied > 0 ? '' : '-')}</td>
+          <td class="py-2 px-2">${c.entryType === 'walkin' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-900">🚶 Walk-In</span>' : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">📅 Booking</span>'}</td>
+          <td class="py-2 px-2 max-w-[260px] truncate text-[10px] text-slate-700" title="${escapeHtml(c.settlementSummary)}">${escapeHtml(c.settlementSummary)}</td>
           <td class="py-2 px-2">${statusBadge(c.status)}</td>
           <td class="py-2 px-2 text-center no-print space-x-1">
             <button type="button" onclick="editBooking('${escapeHtml(b.id)}')" title="Edit / Checkout Settlement" class="bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded">Edit</button>
@@ -1475,7 +1888,7 @@
         <td class="py-2 px-2 text-right">${tBill.toFixed(2)}</td>
         <td class="py-2 px-2 text-right text-rose-700">${tBal.toFixed(2)}</td>
         <td class="py-2 px-2 text-right text-emerald-800">${tRec.toFixed(2)}</td>
-        <td colspan="2" class="py-2 px-2"></td>
+        <td colspan="5" class="py-2 px-2"></td>
       </tr>`;
     }
 
@@ -1875,6 +2288,7 @@
       document.getElementById('nav-prop-name').textContent = settings.propertyName || 'Gulnaar Villa';
       const ledgerList = getLedgerFilteredBookings();
       renderKPIs(activeTab === 'ledger' ? ledgerList : getGlobalFilteredBookings(false, false));
+      renderLedgerSegmentPills();
       renderLedgerTable(ledgerList);
       if (activeTab === 'roomwise') { renderRoomWiseView(); if (selectedRoomDetailNo) renderSelectedRoomDetail(); }
       if (activeTab === 'monthwise') renderMonthWiseView();
@@ -1963,111 +2377,175 @@
     // =========================================================================
     // EXCEL EXPORT (4 SHEETS) & JSON BACKUP / RESTORE
     // =========================================================================
-    function exportCompleteExcel() {
+    const EXPORT_LEDGER_COLS = [
+      { key: 'sno', label: 'S.No.', get: (b, c) => b.sno },
+      { key: 'entryType', label: 'Entry Type', get: (b, c) => c.entryType === 'walkin' ? 'Direct Walk-In' : 'Advance Booking' },
+      { key: 'name', label: 'Name', get: (b, c) => b.name },
+      { key: 'mobile', label: 'Mobile No', get: (b, c) => b.mobile || '' },
+      { key: 'address', label: 'Address / District', get: (b, c) => b.address || '' },
+      { key: 'dob', label: 'DOB', get: (b, c) => formatDMY(b.dob) },
+      { key: 'bookingDate', label: 'Booking Date', get: (b, c) => formatDMY(b.bookingDate) },
+      { key: 'roomNo', label: 'Room No', get: (b, c) => c.roomNosStr },
+      { key: 'checkIn', label: 'Check In', get: (b, c) => formatDMY(b.checkIn) },
+      { key: 'checkOut', label: 'Check Out', get: (b, c) => formatDMY(b.checkOut) },
+      { key: 'nights', label: 'Stay Nights', get: (b, c) => c.nights },
+      { key: 'tariffPerNight', label: 'Tariff Per Night', get: (b, c) => c.tariffPerNightSum },
+      { key: 'discount', label: 'Discount', get: (b, c) => c.discPerNightSum },
+      { key: 'totalDiscount', label: 'Total Discount', get: (b, c) => c.totalDiscount },
+      { key: 'tariffAfterDisc', label: 'Discount After Tariff Total Amount', get: (b, c) => c.tariffAfterDisc },
+      { key: 'advanceAmt', label: 'Advance Amount', get: (b, c) => c.advanceAmt },
+      { key: 'advanceDate', label: 'Advance Date', get: (b, c) => formatDMY(b.advanceDate) },
+      { key: 'airportPickup', label: 'Airport Pickup', get: (b, c) => c.airportPickup },
+      { key: 'driverBed', label: 'Driver Bed Charge', get: (b, c) => c.driverBed },
+      { key: 'addlBed', label: 'Additional Bed Charges', get: (b, c) => c.addlBed },
+      { key: 'mealsDrinks', label: 'Meals & Drinks', get: (b, c) => c.mealsDrinks },
+      { key: 'otherServices', label: 'Other Services Total', get: (b, c) => c.otherServices },
+      { key: 'customExtras', label: 'Extra Service Items', get: (b, c) => c.customExtrasStr },
+      { key: 'totalBill', label: 'Total Bill', get: (b, c) => c.totalBill },
+      { key: 'prevCredit', label: 'Prev. Credit Adjusted', get: (b, c) => c.prevCreditApplied },
+      { key: 'checkoutPaid', label: 'Checkout Payment', get: (b, c) => c.checkoutPaid },
+      { key: 'balanceAmt', label: 'Balance Amount', get: (b, c) => c.balanceAmt },
+      { key: 'totalReceived', label: 'Total Received Amount', get: (b, c) => c.totalReceived },
+      { key: 'excessCredit', label: 'Excess Credit (Carry Forward)', get: (b, c) => c.excessCredit },
+      { key: 'settlementDate', label: 'Settlement Date', get: (b, c) => formatDMY(b.settlementDate) },
+      { key: 'settlementMode', label: 'Settlement Mode', get: (b, c) => b.settlementMode || '' },
+      { key: 'settlementSummary', label: 'Settlement Summary', get: (b, c) => c.settlementSummary },
+      { key: 'status', label: 'Status', get: (b, c) => c.status },
+      { key: 'notes', label: 'Notes', get: (b, c) => b.notes || '' }
+    ];
+
+    function openExcelExportModal() {
+      const grid = document.getElementById('exp-cols-grid');
+      if (grid && !grid.children.length) {
+        grid.innerHTML = EXPORT_LEDGER_COLS.map(col =>
+          `<label class="inline-flex items-center gap-1.5 font-semibold text-slate-800"><input type="checkbox" class="exp-col-chk accent-emerald-600" value="${col.key}" checked /> ${escapeHtml(col.label)}</label>`
+        ).join('');
+      }
+      const m = document.getElementById('excel-export-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeExcelExportModal() {
+      const m = document.getElementById('excel-export-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function setAllExportCols(checked) {
+      document.querySelectorAll('.exp-col-chk').forEach(chk => { chk.checked = checked; });
+    }
+
+    function runCustomExcelExport() {
       if (typeof XLSX === 'undefined') {
         alert('Excel library loading — internet check karein ya 2 second baad try karein.');
         return;
       }
       const mode = document.getElementById('global-year-mode').value;
-      const list = getLedgerFilteredBookings();
-      const ledgerRows = list.map(b => {
-        const c = computeBooking(b);
-        return {
-          'S.No.': b.sno,
-          'Name': b.name,
-          'Mobile No': b.mobile || '',
-          'Address / District': b.address || '',
-          'DOB': formatDMY(b.dob),
-          'Booking Date': formatDMY(b.bookingDate),
-          'Room No': c.roomNosStr,
-          'Check In': formatDMY(b.checkIn),
-          'Check Out': formatDMY(b.checkOut),
-          'Stay Nights': c.nights,
-          'Tariff Per Night': c.tariffPerNightSum,
-          'Discount': c.discPerNightSum,
-          'Total Discount': c.totalDiscount,
-          'Discount After Tariff Total Amount': c.tariffAfterDisc,
-          'Advance Amount': c.advanceAmt,
-          'Advance Date': formatDMY(b.advanceDate),
-          'Airport Pickup': c.airportPickup,
-          'Driver Bed Charge': c.driverBed,
-          'Additional Bed Charges': c.addlBed,
-          'Meals & Drinks': c.mealsDrinks,
-          'Other Services': c.otherServices,
-          'Total Bill': c.totalBill,
-          'Checkout Payment': c.checkoutPaid,
-          'Balance Amount': c.balanceAmt,
-          'Total Received Amount': c.totalReceived,
-          'Status': c.status,
-          'Notes': b.notes || ''
-        };
-      });
+      const scope = document.getElementById('exp-scope').value;
+      const includeLedger = document.getElementById('exp-sheet-ledger').checked;
+      const includeRoom = document.getElementById('exp-sheet-room').checked;
+      const includeMonth = document.getElementById('exp-sheet-month').checked;
+      const includeYear = document.getElementById('exp-sheet-year').checked;
+      const selectedKeys = Array.from(document.querySelectorAll('.exp-col-chk:checked')).map(el => el.value);
 
-      const roomStats = computeRoomWiseStats(getGlobalFilteredBookings(false, false)).map(s => ({
-        'Room No': s.roomNo,
-        'Category': s.category,
-        'Times Booked': s.timesBooked,
-        'Cancelled': s.cancelled,
-        'Total Nights': s.nights,
-        'Room Income (After Disc)': Number(s.roomIncome.toFixed(2)),
-        'Extras Share': Number(s.extrasShare.toFixed(2)),
-        'Total Bill': Number(s.totalBill.toFixed(2)),
-        'Total Received': Number(s.received.toFixed(2)),
-        'Pending Balance': Number(s.balance.toFixed(2))
-      }));
+      if (!includeLedger && !includeRoom && !includeMonth && !includeYear) {
+        alert('Kam se kam 1 sheet select karein.');
+        return;
+      }
+      if (includeLedger && selectedKeys.length === 0) {
+        alert('Ledger sheet ke liye kam se kam 1 column select karein.');
+        return;
+      }
 
-      const months = mode === 'CY' ? CY_MONTHS : FY_MONTHS;
-      const yearBookings = getGlobalFilteredBookings(true, false);
-      const monthRows = months.map(m => {
-        const mList = yearBookings.filter(b => getRefDate(b).slice(5, 7) === m.code);
-        let nights = 0, tariff = 0, extras = 0, bill = 0, adv = 0, bal = 0, rec = 0;
-        mList.forEach(b => {
-          const c = computeBooking(b);
-          if (!c.isCancelledOrComp) {
-            nights += c.totalRoomNights;
-            tariff += c.tariffAfterDisc;
-            extras += c.extrasTotal;
-            bill += c.totalBill;
-            bal += c.balanceAmt;
-          }
-          adv += c.advanceAmt;
-          rec += c.totalReceived;
-        });
-        return {
-          'Month': m.full,
-          'Bookings': mList.length,
-          'Room-Nights': nights,
-          'Tariff After Disc': Number(tariff.toFixed(2)),
-          'Extras & Services': Number(extras.toFixed(2)),
-          'Total Bill': Number(bill.toFixed(2)),
-          'Advance': Number(adv.toFixed(2)),
-          'Balance': Number(bal.toFixed(2)),
-          'Total Received': Number(rec.toFixed(2))
-        };
-      });
-
-      const yMap = {};
-      bookings.forEach(b => {
-        const y = getYearBucket(getRefDate(b), mode);
-        if (!yMap[y]) yMap[y] = { 'Year / FY': y, 'Bookings': 0, 'Room-Nights': 0, 'Tariff After Disc': 0, 'Extras': 0, 'Total Bill': 0, 'Total Received': 0, 'Balance': 0 };
-        const c = computeBooking(b);
-        yMap[y]['Bookings']++;
-        if (!c.isCancelledOrComp) {
-          yMap[y]['Room-Nights'] += c.totalRoomNights;
-          yMap[y]['Tariff After Disc'] += c.tariffAfterDisc;
-          yMap[y]['Extras'] += c.extrasTotal;
-          yMap[y]['Total Bill'] += c.totalBill;
-          yMap[y]['Balance'] += c.balanceAmt;
-        }
-        yMap[y]['Total Received'] += c.totalReceived;
-      });
+      let list = [];
+      if (scope === 'filtered') list = getLedgerFilteredBookings();
+      else if (scope === 'all') list = [...bookings];
+      else if (scope === 'booking') list = bookings.filter(b => (b.entryType === 'walkin' ? 'walkin' : 'booking') === 'booking');
+      else if (scope === 'walkin') list = bookings.filter(b => b.entryType === 'walkin');
+      else if (scope === 'checkedout') list = bookings.filter(b => (b.status || 'Booked') === 'Completely Done');
 
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ledgerRows), 'Bookings_Ledger');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(roomStats), 'Room_Wise_Summary');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthRows), 'Month_Wise_Summary');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.values(yMap)), 'Yearly_Summary');
-      XLSX.writeFile(wb, `Room_Bookings_${formatDMY(todayISO())}.xlsx`);
+      if (includeLedger) {
+        const chosenCols = EXPORT_LEDGER_COLS.filter(c => selectedKeys.includes(c.key));
+        const ledgerRows = list.map(b => {
+          const c = computeBooking(b);
+          const obj = {};
+          chosenCols.forEach(col => { obj[col.label] = col.get(b, c); });
+          return obj;
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ledgerRows), 'Bookings_Ledger');
+      }
+
+      if (includeRoom) {
+        const roomStats = computeRoomWiseStats(list).map(s => ({
+          'Room No': s.roomNo,
+          'Category': s.category,
+          'Times Booked': s.timesBooked,
+          'Cancelled': s.cancelled,
+          'Total Nights': s.nights,
+          'Room Income (After Disc)': Number(s.roomIncome.toFixed(2)),
+          'Extras Share': Number(s.extrasShare.toFixed(2)),
+          'Total Bill': Number(s.totalBill.toFixed(2)),
+          'Total Received': Number(s.received.toFixed(2)),
+          'Pending Balance': Number(s.balance.toFixed(2))
+        }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(roomStats), 'Room_Wise_Summary');
+      }
+
+      if (includeMonth) {
+        const months = mode === 'CY' ? CY_MONTHS : FY_MONTHS;
+        const monthRows = months.map(m => {
+          const mList = list.filter(b => getRefDate(b).slice(5, 7) === m.code);
+          let nights = 0, tariff = 0, extras = 0, bill = 0, adv = 0, bal = 0, rec = 0;
+          mList.forEach(b => {
+            const c = computeBooking(b);
+            if (!c.isCancelledOrComp) {
+              nights += c.totalRoomNights;
+              tariff += c.tariffAfterDisc;
+              extras += c.extrasTotal;
+              bill += c.totalBill;
+              bal += c.balanceAmt;
+            }
+            adv += c.advanceAmt;
+            rec += c.totalReceived;
+          });
+          return {
+            'Month': m.full,
+            'Bookings': mList.length,
+            'Room-Nights': nights,
+            'Tariff After Disc': Number(tariff.toFixed(2)),
+            'Extras & Services': Number(extras.toFixed(2)),
+            'Total Bill': Number(bill.toFixed(2)),
+            'Advance': Number(adv.toFixed(2)),
+            'Balance': Number(bal.toFixed(2)),
+            'Total Received': Number(rec.toFixed(2))
+          };
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthRows), 'Month_Wise_Summary');
+      }
+
+      if (includeYear) {
+        const yMap = {};
+        list.forEach(b => {
+          const y = getYearBucket(getRefDate(b), mode);
+          if (!yMap[y]) yMap[y] = { 'Year / FY': y, 'Bookings': 0, 'Room-Nights': 0, 'Tariff After Disc': 0, 'Extras': 0, 'Total Bill': 0, 'Total Received': 0, 'Balance': 0 };
+          const c = computeBooking(b);
+          yMap[y]['Bookings']++;
+          if (!c.isCancelledOrComp) {
+            yMap[y]['Room-Nights'] += c.totalRoomNights;
+            yMap[y]['Tariff After Disc'] += c.tariffAfterDisc;
+            yMap[y]['Extras'] += c.extrasTotal;
+            yMap[y]['Total Bill'] += c.totalBill;
+            yMap[y]['Balance'] += c.balanceAmt;
+          }
+          yMap[y]['Total Received'] += c.totalReceived;
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.values(yMap)), 'Yearly_Summary');
+      }
+
+      XLSX.writeFile(wb, `Room_Bookings_${scope}_${formatDMY(todayISO())}.xlsx`);
+      closeExcelExportModal();
     }
 
     function exportBackupJSON() {
