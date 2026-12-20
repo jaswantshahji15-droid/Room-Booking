@@ -21,10 +21,31 @@
       .print-full { max-width: 100% !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: none !important; }
       table { font-size: 9px !important; }
       th, td { padding: 3px 4px !important; }
+      body.print-single-section main > *:not(.print-target-ancestor),
+      body.print-single-section #view-ledger > *:not(.print-target),
+      body.print-single-section #view-roomwise > *:not(.print-target),
+      body.print-single-section #view-monthwise > *:not(.print-target),
+      body.print-single-section #view-yearly > *:not(.print-target) {
+        display: none !important;
+      }
+      body.print-single-section .print-target {
+        display: block !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      body.print-single-section .overflow-x-auto {
+        max-height: none !important;
+        overflow: visible !important;
+      }
     }
   </style>
 </head>
 <body class="text-slate-800 min-h-screen">
+
+  <!-- Instant Feedback Toast -->
+  <div id="app-toast" class="fixed bottom-5 right-5 z-50 hidden bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-2xl border border-emerald-400"></div>
 
   <!-- Hidden JSON Restore Input -->
   <input type="file" id="restore-json-input" accept=".json,application/json" class="hidden" onchange="handleRestoreJSON(event)" />
@@ -73,16 +94,22 @@
     <!-- Global Year / Financial Year Bar & View Tabs -->
     <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-center justify-between gap-3 no-print">
       <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" id="tab-btn-ledger" onclick="switchViewTab('ledger')" class="px-3.5 py-2 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition">
-          📋 Bookings Ledger
+        <button type="button" id="tab-btn-bookings" onclick="switchViewTab('bookings')" class="px-3 py-2 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition">
+          📅 Advance Bookings
         </button>
-        <button type="button" id="tab-btn-roomwise" onclick="switchViewTab('roomwise')" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+        <button type="button" id="tab-btn-walkins" onclick="switchViewTab('walkins')" class="px-3 py-2 rounded-lg text-xs font-bold bg-sky-100 hover:bg-sky-200 text-sky-900 transition">
+          🚶 Direct Walk-Ins
+        </button>
+        <button type="button" id="tab-btn-ledger" onclick="switchViewTab('ledger')" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+          📋 All Entries
+        </button>
+        <button type="button" id="tab-btn-roomwise" onclick="switchViewTab('roomwise')" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
           🛏️ Room-Wise Data
         </button>
-        <button type="button" id="tab-btn-monthwise" onclick="switchViewTab('monthwise')" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+        <button type="button" id="tab-btn-monthwise" onclick="switchViewTab('monthwise')" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
           📅 Month-Wise Data
         </button>
-        <button type="button" id="tab-btn-yearly" onclick="switchViewTab('yearly')" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+        <button type="button" id="tab-btn-yearly" onclick="switchViewTab('yearly')" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
           📆 Yearly Summary
         </button>
       </div>
@@ -190,11 +217,11 @@
               <input type="text" id="f-address" placeholder="City / District" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
             </div>
             <div>
-              <label class="block font-bold text-slate-700">DOB</label>
+              <div class="flex items-center justify-between"><label class="font-bold text-slate-700">DOB</label><button type="button" onclick="clearDateField('f-dob')" title="Remove date" class="text-[10px] text-rose-600 hover:underline font-bold">✕ Clear</button></div>
               <input type="date" id="f-dob" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-white" />
             </div>
             <div>
-              <label class="block font-bold text-slate-700">Booking Date</label>
+              <div class="flex items-center justify-between"><label class="font-bold text-slate-700">Booking Date</label><button type="button" onclick="clearDateField('f-bookingDate')" title="Remove date" class="text-[10px] text-rose-600 hover:underline font-bold">✕ Clear</button></div>
               <input type="date" id="f-bookingDate" onchange="onBookingDateChange()" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 bg-white" />
             </div>
           </div>
@@ -263,7 +290,7 @@
               <input type="number" step="0.01" min="0" id="f-advanceAmt" value="0" oninput="recalcForm()" class="mt-1 w-full rounded-lg border border-blue-300 px-2.5 py-1.5 bg-blue-50/40 font-bold" />
             </div>
             <div>
-              <label class="block font-bold text-blue-800">Advance Date</label>
+              <div class="flex items-center justify-between"><label class="font-bold text-blue-800">Advance Date</label><button type="button" onclick="clearDateField('f-advanceDate')" title="Remove date" class="text-[10px] text-rose-600 hover:underline font-bold">✕ Clear</button></div>
               <input type="date" id="f-advanceDate" class="mt-1 w-full rounded-lg border border-blue-300 px-2 py-1.5 bg-white" />
             </div>
             <div>
@@ -308,7 +335,7 @@
                 <input type="number" step="0.01" min="0" id="f-checkoutPaid" value="0" oninput="recalcForm()" class="mt-1 w-full rounded-lg border border-emerald-400 px-2.5 py-1.5 bg-white font-extrabold text-emerald-950" />
               </div>
               <div>
-                <label class="block font-bold text-emerald-900">Settlement Date</label>
+                <div class="flex items-center justify-between"><label class="font-bold text-emerald-900">Settlement Date</label><button type="button" onclick="clearDateField('f-settlementDate')" title="Remove date" class="text-[10px] text-rose-600 hover:underline font-bold">✕ Clear</button></div>
                 <input type="date" id="f-settlementDate" onchange="recalcForm()" class="mt-1 w-full rounded-lg border border-emerald-300 px-2 py-1.5 bg-white" />
               </div>
               <div>
@@ -338,7 +365,11 @@
                 <strong id="live-total-disc" class="text-xs font-extrabold text-emerald-700">₹0.00</strong>
               </div>
               <div class="bg-white rounded-lg border border-slate-200 px-2.5 py-1.5">
-                <span class="block text-[9.5px] font-bold uppercase text-slate-400">Tariff After Disc</span>
+                <span class="block text-[9.5px] font-bold uppercase text-slate-400">Tariff/N After Disc</span>
+                <strong id="live-tariff-night-after" class="text-xs font-extrabold text-indigo-800">₹0.00</strong>
+              </div>
+              <div class="bg-white rounded-lg border border-slate-200 px-2.5 py-1.5">
+                <span class="block text-[9.5px] font-bold uppercase text-slate-400">Total Tariff After Disc</span>
                 <strong id="live-tariff-after" class="text-xs font-extrabold text-slate-900">₹0.00</strong>
               </div>
               <div class="bg-white rounded-lg border border-slate-200 px-2.5 py-1.5">
@@ -379,7 +410,7 @@
       </section>
 
       <!-- Filters & Search Bar -->
-      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-3">
+      <section id="ledger-table-section" class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-3">
         <!-- 1-Click Separate Data Views -->
         <div id="ledger-segment-pills" class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-200 no-print"></div>
         <div class="flex flex-wrap items-center justify-between gap-2 no-print">
@@ -395,11 +426,15 @@
               <option value="Complimentary">Complimentary</option>
               <option value="Booking Cancel">Booking Cancel</option>
             </select>
-            <input type="date" id="filter-date" onchange="renderAll()" oninput="renderAll()" title="Filter active bookings on specific date" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold" />
+            <div class="inline-flex items-center gap-1"><input type="date" id="filter-date" onchange="renderAll()" oninput="renderAll()" title="Filter active bookings on specific date" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold" /><button type="button" onclick="clearDateField('filter-date', true)" title="Clear filter date" class="text-xs text-rose-600 hover:bg-rose-50 px-1.5 py-1 rounded border border-slate-200 font-bold">✕</button></div>
             <input type="text" id="filter-search" oninput="renderAll()" placeholder="Search Name, Mobile, District, Room No, Status..." class="rounded-lg border border-amber-400 bg-amber-50/40 px-3 py-1.5 text-xs w-64 sm:w-80 font-medium focus:outline-none" />
             <button type="button" onclick="resetLedgerFilters()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300">Reset Filters</button>
           </div>
-          <span id="ledger-count-badge" class="text-xs font-bold text-slate-600">0 Records</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="ledger-count-badge" class="text-xs font-bold text-slate-600 mr-1">0 Records</span>
+            <button type="button" onclick="printSingleSection('view-ledger', 'ledger-table-section')" class="bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">🖨️ Print</button>
+            <button type="button" onclick="exportSectionExcel('ledger')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">📊 Excel</button>
+          </div>
         </div>
 
         <!-- Complete 24+ Column Bookings Ledger Table -->
@@ -420,7 +455,8 @@
                 <th class="py-2 px-2 text-right">Tariff / Night</th>
                 <th class="py-2 px-2 text-right">Discount / Night</th>
                 <th class="py-2 px-2 text-right">Total Discount</th>
-                <th class="py-2 px-2 text-right">Tariff After Disc</th>
+                <th class="py-2 px-2 text-right bg-indigo-900">Tariff / Night After Disc</th>
+                <th class="py-2 px-2 text-right bg-indigo-900">Total Tariff After Disc</th>
                 <th class="py-2 px-2 text-right">Advance Amt</th>
                 <th class="py-2 px-2">Advance Date</th>
                 <th class="py-2 px-2 text-right">Airport Pickup</th>
@@ -449,13 +485,17 @@
     <!-- TAB 2: ROOM-WISE DATA (TIMES BOOKED & INCOME PER ROOM)           -->
     <!-- ================================================================ -->
     <section id="view-roomwise" class="hidden space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <div id="roomwise-summary-card" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
           <div>
             <h2 class="text-base font-extrabold text-slate-900">Room-Wise Booking &amp; Income Report</h2>
             <p class="text-xs text-slate-500">Konsa room kitni baar book hua (`Times Booked`), kitni nights laga, aur kis room se kitni income hui — sab automatic. Kisi bhi room card par click karke uski bookings dekhein.</p>
           </div>
-          <span id="roomwise-period-label" class="bg-indigo-100 text-indigo-900 text-xs font-extrabold px-3 py-1 rounded-full">All Years</span>
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <span id="roomwise-period-label" class="bg-indigo-100 text-indigo-900 text-xs font-extrabold px-3 py-1 rounded-full">All Years</span>
+            <button type="button" onclick="printSingleSection('view-roomwise', 'roomwise-summary-card')" class="bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">🖨️ Print</button>
+            <button type="button" onclick="exportSectionExcel('roomwise')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">📊 Excel</button>
+          </div>
         </div>
         <div id="roomwise-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
       </div>
@@ -475,6 +515,8 @@
               <option value="10">October</option><option value="11">November</option><option value="12">December</option>
             </select>
             <input type="number" id="rd-cal-year" min="2020" max="2040" onchange="renderSelectedRoomDetail()" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-bold bg-white text-center" />
+            <button type="button" onclick="printSingleSection('view-roomwise', 'room-detail-panel')" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg">🖨️ Print Room</button>
+            <button type="button" onclick="exportSectionExcel('roomdetail')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg">📊 Room Excel</button>
             <button type="button" onclick="openRoomInLedger(selectedRoomDetailNo)" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Open in Ledger</button>
             <button type="button" onclick="closeRoomDetailPanel()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300">✕ Close</button>
           </div>
@@ -562,13 +604,17 @@
     <!-- TAB 3: MONTH-WISE SEPARATE DATA (12 MONTHS CARDS + SEPARATE LIST)-->
     <!-- ================================================================ -->
     <section id="view-monthwise" class="hidden space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <div id="monthwise-summary-card" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
           <div>
             <h2 class="text-base font-extrabold text-slate-900">Month-Wise Separate Booking &amp; Income</h2>
             <p class="text-xs text-slate-500">Har mahine ka alag data — kisi bhi mahine par click karke sirf us mahine ki bookings neeche dekhein.</p>
           </div>
-          <span id="monthwise-period-label" class="bg-amber-100 text-amber-950 text-xs font-extrabold px-3 py-1 rounded-full">All Years</span>
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <span id="monthwise-period-label" class="bg-amber-100 text-amber-950 text-xs font-extrabold px-3 py-1 rounded-full">All Years</span>
+            <button type="button" onclick="printSingleSection('view-monthwise', 'monthwise-summary-card')" class="bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">🖨️ Print Summary</button>
+            <button type="button" onclick="exportSectionExcel('monthwise')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">📊 Excel</button>
+          </div>
         </div>
         <div id="monthwise-cards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5"></div>
       </div>
@@ -576,7 +622,11 @@
       <div id="monthwise-detail-panel" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
           <h3 id="monthwise-detail-title" class="text-sm font-extrabold text-slate-900">Selected Month Bookings</h3>
-          <button type="button" onclick="selectedMonthCard = 'ALL'; renderMonthWiseView();" class="text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded border border-slate-300 font-semibold">Show All Months</button>
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <button type="button" onclick="printSingleSection('view-monthwise', 'monthwise-detail-panel')" class="bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">🖨️ Print Month</button>
+            <button type="button" onclick="exportSectionExcel('monthdetail')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">📊 Month Excel</button>
+            <button type="button" onclick="selectedMonthCard = 'ALL'; renderMonthWiseView();" class="text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded border border-slate-300 font-semibold">Show All Months</button>
+          </div>
         </div>
         <div class="overflow-x-auto border border-slate-200 rounded-lg">
           <table class="w-full text-[11px] text-left border-collapse">
@@ -609,13 +659,17 @@
     <!-- TAB 4: YEARLY / FINANCIAL YEAR SUMMARY                           -->
     <!-- ================================================================ -->
     <section id="view-yearly" class="hidden space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <div id="yearly-summary-card" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
           <div>
             <h2 class="text-base font-extrabold text-slate-900">Yearly / Financial Year Summary</h2>
             <p class="text-xs text-slate-500">Saal-dar-saal (FY Apr–Mar ya Calendar Jan–Dec) total bookings, nights, room income, extras, received aur pending balance.</p>
           </div>
-          <span id="yearly-mode-label" class="bg-emerald-100 text-emerald-900 text-xs font-extrabold px-3 py-1 rounded-full">Financial Year (Apr–Mar)</span>
+          <div class="flex flex-wrap items-center gap-1.5 no-print">
+            <span id="yearly-mode-label" class="bg-emerald-100 text-emerald-900 text-xs font-extrabold px-3 py-1 rounded-full">Financial Year (Apr–Mar)</span>
+            <button type="button" onclick="printSingleSection('view-yearly', 'yearly-summary-card')" class="bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">🖨️ Print</button>
+            <button type="button" onclick="exportSectionExcel('yearly')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">📊 Excel</button>
+          </div>
         </div>
         <div class="overflow-x-auto border border-slate-200 rounded-lg">
           <table class="w-full text-xs text-left border-collapse">
@@ -916,6 +970,7 @@
         totalDiscount += d * nights;
       });
 
+      const tariffPerNightAfterDisc = Math.max(0, tariffPerNightSum - discPerNightSum);
       const tariffAfterDisc = Math.max(0, grossTariff - totalDiscount);
       const airportPickup = num(b.airportPickup);
       const driverBed = num(b.driverBed);
@@ -973,6 +1028,7 @@
         discPerNightSum,
         grossTariff,
         totalDiscount,
+        tariffPerNightAfterDisc,
         tariffAfterDisc,
         airportPickup,
         driverBed,
@@ -1001,18 +1057,76 @@
     // =========================================================================
     // TAB SWITCHING & GLOBAL FILTERS
     // =========================================================================
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('app-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = isError
+        ? 'fixed bottom-5 right-5 z-50 bg-rose-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-2xl border border-rose-400'
+        : 'fixed bottom-5 right-5 z-50 bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-2xl border border-emerald-400';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3200);
+    }
+
+    function clearDateField(id, triggerRender = false) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = '';
+      if (triggerRender) renderAll();
+      else { recalcForm(); scheduleSnap(); }
+    }
+
+    function printSingleSection(parentId, sectionId) {
+      const parent = document.getElementById(parentId);
+      const target = document.getElementById(sectionId);
+      if (!parent || !target) { window.print(); return; }
+      document.body.classList.add('print-single-section');
+      parent.classList.add('print-target-ancestor');
+      target.classList.add('print-target');
+      const cleanup = () => {
+        document.body.classList.remove('print-single-section');
+        parent.classList.remove('print-target-ancestor');
+        target.classList.remove('print-target');
+        window.removeEventListener('afterprint', cleanup);
+      };
+      window.addEventListener('afterprint', cleanup);
+      window.print();
+      setTimeout(cleanup, 1200);
+    }
+
     function switchViewTab(tab) {
       activeTab = tab;
-      ['ledger', 'roomwise', 'monthwise', 'yearly'].forEach(t => {
-        const view = document.getElementById(`view-${t}`);
+      const isLedgerFamily = (tab === 'bookings' || tab === 'walkins' || tab === 'ledger');
+      document.getElementById('view-ledger').classList.toggle('hidden', !isLedgerFamily);
+      document.getElementById('view-roomwise').classList.toggle('hidden', tab !== 'roomwise');
+      document.getElementById('view-monthwise').classList.toggle('hidden', tab !== 'monthwise');
+      document.getElementById('view-yearly').classList.toggle('hidden', tab !== 'yearly');
+
+      ['bookings', 'walkins', 'ledger', 'roomwise', 'monthwise', 'yearly'].forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
-        if (view) view.classList.toggle('hidden', t !== tab);
-        if (btn) {
-          btn.className = (t === tab)
-            ? 'px-3.5 py-2 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition'
-            : 'px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition';
+        if (!btn) return;
+        if (t === tab) {
+          btn.className = t === 'walkins'
+            ? 'px-3 py-2 rounded-lg text-xs font-extrabold bg-sky-600 text-white transition shadow'
+            : 'px-3 py-2 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition shadow';
+        } else {
+          btn.className = t === 'walkins'
+            ? 'px-3 py-2 rounded-lg text-xs font-bold bg-sky-100 hover:bg-sky-200 text-sky-900 transition'
+            : 'px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition';
         }
       });
+
+      if (tab === 'bookings') {
+        activeLedgerSegment = 'booking';
+        if (!document.getElementById('editing-id').value) resetBookingForm('booking');
+        else applyFormModeVisuals('booking');
+      } else if (tab === 'walkins') {
+        activeLedgerSegment = 'walkin';
+        if (!document.getElementById('editing-id').value) resetBookingForm('walkin');
+        else applyFormModeVisuals('walkin');
+      } else if (tab === 'ledger') {
+        activeLedgerSegment = 'ALL';
+      }
       renderAll();
     }
 
@@ -1488,7 +1602,8 @@
     }
 
     function openWalkInForm() {
-      switchViewTab('ledger');
+      document.getElementById('editing-id').value = '';
+      switchViewTab('walkins');
       resetBookingForm('walkin');
       document.getElementById('booking-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -1529,6 +1644,8 @@
     function recalcForm() {
       const c = computeBooking(readFormDraft());
       document.getElementById('live-total-disc').textContent = fmtMoney(c.totalDiscount);
+      const tnEl = document.getElementById('live-tariff-night-after');
+      if (tnEl) tnEl.textContent = fmtMoney(c.tariffPerNightAfterDisc);
       document.getElementById('live-tariff-after').textContent = fmtMoney(c.tariffAfterDisc);
       document.getElementById('live-extras').textContent = fmtMoney(c.extrasTotal);
       document.getElementById('live-total-bill').textContent = fmtMoney(c.totalBill);
@@ -1547,7 +1664,10 @@
 
     function markBookingFullyPaid() {
       const draft = readFormDraft();
-      if (draft.status === 'Booking Cancel' || draft.status === 'Complimentary') return;
+      if (draft.status === 'Booking Cancel' || draft.status === 'Complimentary') {
+        showToast('Cancelled ya Complimentary booking par settlement lagu nahi hota.', true);
+        return;
+      }
       const c = computeBooking(draft);
       const needed = Math.max(0, c.totalBill - c.advanceAmt - c.prevCreditApplied);
       document.getElementById('f-checkoutPaid').value = needed.toFixed(2);
@@ -1556,6 +1676,20 @@
       }
       document.getElementById('f-status').value = 'Completely Done';
       recalcForm();
+      // Auto-save immediately if this is an existing booking so table & KPIs update on 1 click!
+      const updatedDraft = readFormDraft();
+      if (updatedDraft.id) {
+        const idx = bookings.findIndex(b => b.id === updatedDraft.id);
+        if (idx >= 0) {
+          bookings[idx] = { ...updatedDraft };
+          saveBookings();
+          renderAll();
+          showToast(`✓ Fully Settled (${fmtMoney(needed)}) & saved as Completely Done!`);
+        }
+      } else {
+        showToast(`✓ Settlement amount ${fmtMoney(needed)} auto-filled. Save dabakar record save karein.`);
+      }
+      lastSnap = JSON.stringify(readFormDraft());
       scheduleSnap();
     }
 
@@ -1811,7 +1945,7 @@
       document.getElementById('ledger-count-badge').textContent = `${list.length} Record${list.length === 1 ? '' : 's'}`;
 
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="29" class="py-8 text-center text-slate-400">No bookings found for this filter.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="30" class="py-8 text-center text-slate-400">No entries found for this view / filter.</td></tr>`;
         tfoot.innerHTML = '';
         return;
       }
@@ -1849,7 +1983,8 @@
           <td class="py-2 px-2 text-right">${c.tariffPerNightSum.toFixed(0)}</td>
           <td class="py-2 px-2 text-right text-emerald-700">${c.discPerNightSum.toFixed(0)}</td>
           <td class="py-2 px-2 text-right text-emerald-700 font-semibold">${c.totalDiscount.toFixed(2)}</td>
-          <td class="py-2 px-2 text-right font-bold">${c.tariffAfterDisc.toFixed(2)}</td>
+          <td class="py-2 px-2 text-right font-bold text-indigo-800 bg-indigo-50/40">${c.tariffPerNightAfterDisc.toFixed(2)}</td>
+          <td class="py-2 px-2 text-right font-bold bg-indigo-50/40">${c.tariffAfterDisc.toFixed(2)}</td>
           <td class="py-2 px-2 text-right text-blue-700 font-semibold">${c.advanceAmt.toFixed(2)}</td>
           <td class="py-2 px-2">${formatDMY(b.advanceDate)}</td>
           <td class="py-2 px-2 text-right">${c.airportPickup.toFixed(0)}</td>
@@ -1857,7 +1992,7 @@
           <td class="py-2 px-2 text-right">${c.addlBed.toFixed(0)}</td>
           <td class="py-2 px-2 text-right">${c.mealsDrinks.toFixed(0)}</td>
           <td class="py-2 px-2 text-right">${c.otherServices.toFixed(0)}</td>
-          <td class="py-2 px-2 text-right font-extrabold bg-slate-50">${c.totalBill.toFixed(2)}</td>
+          <td class="py-2 px-2 text-right font-extrabold bg-slate-50">${c.status === 'Complimentary' ? '0.00 <span class="block text-[9px] font-bold text-purple-700">(Comp)</span>' : c.totalBill.toFixed(2)}</td>
           <td class="py-2 px-2 text-right font-extrabold text-rose-700 bg-rose-50/40">${c.balanceAmt.toFixed(2)}</td>
           <td class="py-2 px-2 text-right font-extrabold text-emerald-800 bg-emerald-50/40">${c.totalReceived.toFixed(2)}</td>
           <td class="py-2 px-2 text-right bg-purple-50/40 text-purple-900 font-semibold">${c.prevCreditApplied > 0 ? `<div class="text-[10px]">Used: ₹${c.prevCreditApplied.toFixed(0)}</div>` : ''}${c.excessCredit > 0 ? `<div class="text-[10px] font-extrabold text-purple-800">Credit: ₹${c.excessCredit.toFixed(0)}</div>` : (c.prevCreditApplied > 0 ? '' : '-')}</td>
@@ -1877,6 +2012,7 @@
         <td class="py-2 px-2"></td>
         <td class="py-2 px-2"></td>
         <td class="py-2 px-2 text-right text-emerald-800">${tDisc.toFixed(2)}</td>
+        <td class="py-2 px-2"></td>
         <td class="py-2 px-2 text-right">${tAfter.toFixed(2)}</td>
         <td class="py-2 px-2 text-right text-blue-800">${tAdv.toFixed(2)}</td>
         <td class="py-2 px-2"></td>
@@ -2392,7 +2528,8 @@
       { key: 'tariffPerNight', label: 'Tariff Per Night', get: (b, c) => c.tariffPerNightSum },
       { key: 'discount', label: 'Discount', get: (b, c) => c.discPerNightSum },
       { key: 'totalDiscount', label: 'Total Discount', get: (b, c) => c.totalDiscount },
-      { key: 'tariffAfterDisc', label: 'Discount After Tariff Total Amount', get: (b, c) => c.tariffAfterDisc },
+      { key: 'tariffPerNightAfterDisc', label: 'Tariff Per Night After Discount', get: (b, c) => c.tariffPerNightAfterDisc },
+      { key: 'tariffAfterDisc', label: 'Total Tariff After Discount', get: (b, c) => c.tariffAfterDisc },
       { key: 'advanceAmt', label: 'Advance Amount', get: (b, c) => c.advanceAmt },
       { key: 'advanceDate', label: 'Advance Date', get: (b, c) => formatDMY(b.advanceDate) },
       { key: 'airportPickup', label: 'Airport Pickup', get: (b, c) => c.airportPickup },
@@ -2548,6 +2685,74 @@
       closeExcelExportModal();
     }
 
+    function exportSectionExcel(section) {
+      if (typeof XLSX === 'undefined') {
+        alert('Excel library loading — internet check karein ya 2 second baad try karein.');
+        return;
+      }
+      const mode = document.getElementById('global-year-mode').value;
+      const wb = XLSX.utils.book_new();
+      const mapRow = (b) => {
+        const c = computeBooking(b);
+        const obj = {};
+        EXPORT_LEDGER_COLS.forEach(col => { obj[col.label] = col.get(b, c); });
+        return obj;
+      };
+      if (section === 'ledger') {
+        const list = getLedgerFilteredBookings();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(list.map(mapRow)), 'Entries');
+        XLSX.writeFile(wb, `Entries_${activeLedgerSegment}_${formatDMY(todayISO())}.xlsx`);
+      } else if (section === 'roomwise') {
+        const stats = computeRoomWiseStats(getGlobalFilteredBookings(false, false)).map(s => ({
+          'Room No': s.roomNo, 'Category': s.category, 'Times Booked': s.timesBooked,
+          'Cancelled': s.cancelled, 'Total Nights': s.nights,
+          'Room Income (After Disc)': Number(s.roomIncome.toFixed(2)),
+          'Extras Share': Number(s.extrasShare.toFixed(2)),
+          'Total Bill': Number(s.totalBill.toFixed(2)),
+          'Total Received': Number(s.received.toFixed(2)),
+          'Pending Balance': Number(s.balance.toFixed(2))
+        }));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stats), 'Room_Wise_Summary');
+        XLSX.writeFile(wb, `Room_Wise_Summary_${formatDMY(todayISO())}.xlsx`);
+      } else if (section === 'roomdetail') {
+        const list = getGlobalFilteredBookings(false, false).filter(b => (b.rooms || []).some(r => r.roomNo === selectedRoomDetailNo));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(list.map(mapRow)), `Room_${selectedRoomDetailNo || 'All'}`);
+        XLSX.writeFile(wb, `Room_${selectedRoomDetailNo || 'All'}_Details_${formatDMY(todayISO())}.xlsx`);
+      } else if (section === 'monthwise') {
+        const months = mode === 'CY' ? CY_MONTHS : FY_MONTHS;
+        const yearBookings = getGlobalFilteredBookings(true, false);
+        const rows = months.map(m => {
+          const mList = yearBookings.filter(b => getRefDate(b).slice(5, 7) === m.code);
+          let nights = 0, tariff = 0, extras = 0, bill = 0, adv = 0, bal = 0, rec = 0;
+          mList.forEach(b => {
+            const c = computeBooking(b);
+            if (!c.isCancelledOrComp) { nights += c.totalRoomNights; tariff += c.tariffAfterDisc; extras += c.extrasTotal; bill += c.totalBill; bal += c.balanceAmt; }
+            adv += c.advanceAmt; rec += c.totalReceived;
+          });
+          return { 'Month': m.full, 'Bookings': mList.length, 'Room-Nights': nights, 'Tariff After Disc': Number(tariff.toFixed(2)), 'Extras': Number(extras.toFixed(2)), 'Total Bill': Number(bill.toFixed(2)), 'Advance': Number(adv.toFixed(2)), 'Balance': Number(bal.toFixed(2)), 'Total Received': Number(rec.toFixed(2)) };
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Month_Wise_Summary');
+        XLSX.writeFile(wb, `Month_Wise_Summary_${formatDMY(todayISO())}.xlsx`);
+      } else if (section === 'monthdetail') {
+        const list = getGlobalFilteredBookings(true, false).filter(b => selectedMonthCard === 'ALL' || getRefDate(b).slice(5, 7) === selectedMonthCard);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(list.map(mapRow)), `Month_${selectedMonthCard}`);
+        XLSX.writeFile(wb, `Month_${selectedMonthCard}_Bookings_${formatDMY(todayISO())}.xlsx`);
+      } else if (section === 'yearly') {
+        const yMap = {};
+        bookings.forEach(b => {
+          const y = getYearBucket(getRefDate(b), mode);
+          if (!yMap[y]) yMap[y] = { 'Year / FY': y, 'Bookings': 0, 'Room-Nights': 0, 'Tariff After Disc': 0, 'Extras': 0, 'Total Bill': 0, 'Total Received': 0, 'Balance': 0 };
+          const c = computeBooking(b);
+          yMap[y]['Bookings']++;
+          if (!c.isCancelledOrComp) { yMap[y]['Room-Nights'] += c.totalRoomNights; yMap[y]['Tariff After Disc'] += c.tariffAfterDisc; yMap[y]['Extras'] += c.extrasTotal; yMap[y]['Total Bill'] += c.totalBill; yMap[y]['Balance'] += c.balanceAmt; }
+          yMap[y]['Total Received'] += c.totalReceived;
+        });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.values(yMap)), 'Yearly_Summary');
+        XLSX.writeFile(wb, `Yearly_Summary_${formatDMY(todayISO())}.xlsx`);
+      }
+      showToast('✓ Excel downloaded!');
+    }
+
     function exportBackupJSON() {
       const payload = {
         app: 'Room Booking Standalone Software',
@@ -2611,8 +2816,8 @@
       populateMonthFilterDropdown();
       populateYearFilterDropdown();
       populateRoomFilterDropdown();
-      resetBookingForm();
-      renderAll();
+      resetBookingForm('booking');
+      switchViewTab('bookings');
 
       const formEl = document.getElementById('booking-form');
       formEl.addEventListener('input', scheduleSnap);
