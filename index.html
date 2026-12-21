@@ -181,6 +181,7 @@
             <button type="button" id="btn-undo" onclick="undoForm()" disabled class="bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300">↶ Undo</button>
             <button type="button" id="btn-redo" onclick="redoForm()" disabled class="bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300">↷ Redo</button>
             <button type="button" onclick="resetBookingForm('booking')" class="bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300">+ New Booking</button>
+            <button type="button" onclick="openPasteBookingModal()" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shadow-sm border border-purple-700">📋 Paste Excel / Details</button>
             <button type="button" onclick="openWalkInForm()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shadow-sm border border-sky-700">🚶 Direct Walk-In Room</button>
           </div>
         </div>
@@ -792,6 +793,37 @@
       <div class="flex justify-end gap-2 pt-2 border-t">
         <button type="button" onclick="closeExcelExportModal()" class="px-4 py-2 rounded-lg border text-xs font-semibold">Cancel</button>
         <button type="button" onclick="runCustomExcelExport()" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow">⬇ Download Excel (.xlsx)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Smart Paste Booking Details Modal (Excel Row OR Mobile Text) -->
+  <div id="paste-booking-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b pb-2">
+        <div>
+          <h3 class="font-extrabold text-base text-slate-900">📋 Paste Excel Row / Mobile Booking Details</h3>
+          <p class="text-[11px] text-slate-500">Excel / Google Sheet ki row (with ya without heading) ya mobile message (Name:, Mobile:, Check In:, etc.) paste karein. <b>OK</b> dabate hi saare form fields accurate date &amp; amount ke saath apne aap fill ho jayenge.</p>
+        </div>
+        <button type="button" onclick="closePasteBookingModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
+      </div>
+
+      <div class="space-y-2 text-xs">
+        <textarea id="paste-raw-input" rows="6" oninput="previewPastedBooking()" placeholder="Yahan paste karein...&#10;&#10;Option 1 (Excel Row): Tab-separated values (S.No. Name Mobile Address DOB BookingDate RoomNo CheckIn CheckOut Nights Tariff Discount ...)&#10;&#10;Option 2 (Mobile Text):&#10;Name: Rahul Sharma&#10;Mobile: 9876543210&#10;Address: Dehradun&#10;Room No: 101, 102&#10;Check In: 21/12/2026&#10;Check Out: 23/12/2026&#10;Tariff: 6000&#10;Discount: 500&#10;Advance: 5000&#10;Advance Date: 15/12/2026" class="w-full rounded-xl border-2 border-purple-300 bg-purple-50/30 p-3 font-mono text-[11px] focus:outline-none focus:border-purple-600"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-500">Dates (DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD, Excel serial) aur ₹ amounts sab exact parse honge.</span>
+          <button type="button" onclick="document.getElementById('paste-raw-input').value=''; previewPastedBooking();" class="text-[11px] text-rose-600 hover:underline font-bold">Clear Text</button>
+        </div>
+      </div>
+
+      <div id="paste-preview-box" class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600">
+        Paste text above to preview detected fields...
+      </div>
+
+      <div class="flex flex-wrap justify-end gap-2 pt-2 border-t">
+        <button type="button" onclick="closePasteBookingModal()" class="px-4 py-2 rounded-lg border text-xs font-semibold">Cancel</button>
+        <button type="button" onclick="applyPastedBookingToForm(false)" class="px-5 py-2 rounded-lg bg-purple-700 hover:bg-purple-600 text-white text-xs font-extrabold shadow">✓ OK — Fill Form Automatically</button>
+        <button type="button" onclick="applyPastedBookingToForm(true)" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow">⚡ Fill &amp; Save Directly</button>
       </div>
     </div>
   </div>
@@ -2751,6 +2783,297 @@
         XLSX.writeFile(wb, `Yearly_Summary_${formatDMY(todayISO())}.xlsx`);
       }
       showToast('✓ Excel downloaded!');
+    }
+
+    // =========================================================================
+    // SMART PASTE PARSER (EXCEL TSV ROW OR MOBILE KEY:VALUE TEXT)
+    // =========================================================================
+    let lastParsedPasteObj = null;
+
+    function openPasteBookingModal() {
+      const m = document.getElementById('paste-booking-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      setTimeout(() => {
+        const ta = document.getElementById('paste-raw-input');
+        if (ta) ta.focus();
+      }, 60);
+      previewPastedBooking();
+    }
+
+    function closePasteBookingModal() {
+      const m = document.getElementById('paste-booking-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function parseSmartDate(raw) {
+      if (raw === null || raw === undefined) return '';
+      let s = String(raw).trim();
+      if (!s || s === '-' || s === '—' || s.toLowerCase() === 'nil' || s.toLowerCase() === 'n/a') return '';
+      // Excel serial number (e.g. 46377)
+      if (/^\d{5}(\.\d+)?$/.test(s)) {
+        const serial = Math.floor(parseFloat(s));
+        const epoch = new Date(Date.UTC(1899, 11, 30));
+        epoch.setUTCDate(epoch.getUTCDate() + serial);
+        return epoch.toISOString().slice(0, 10);
+      }
+      // YYYY-MM-DD or YYYY/MM/DD
+      let m = s.match(/^(\d{4})[\-\/\.](\d{1,2})[\-\/\.](\d{1,2})$/);
+      if (m) {
+        return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+      }
+      // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (also 2-digit year)
+      m = s.match(/^(\d{1,2})[\-\/\.](\d{1,2})[\-\/\.](\d{2,4})$/);
+      if (m) {
+        let yy = m[3];
+        if (yy.length === 2) yy = (parseInt(yy, 10) >= 70 ? '19' : '20') + yy;
+        return `${yy}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      }
+      // D MMM YYYY (e.g. 21 Dec 2026)
+      const monthMap = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', sept:'09', oct:'10', nov:'11', dec:'12' };
+      m = s.match(/^(\d{1,2})[\s\-]([A-Za-z]+)[\s\-\,]+(\d{2,4})$/);
+      if (m && monthMap[m[2].toLowerCase().slice(0, 3)]) {
+        let yy = m[3];
+        if (yy.length === 2) yy = (parseInt(yy, 10) >= 70 ? '19' : '20') + yy;
+        return `${yy}-${monthMap[m[2].toLowerCase().slice(0, 3)]}-${m[1].padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function parseSmartMoney(raw) {
+      if (raw === null || raw === undefined) return 0;
+      const cleaned = String(raw).replace(/[₹$,\s]/g, '').replace(/rs\.?|inr/gi, '').trim();
+      if (!cleaned || cleaned === '-' || cleaned === '—') return 0;
+      const v = parseFloat(cleaned);
+      return Number.isFinite(v) ? v : 0;
+    }
+
+    function normalizeHeaderKey(h) {
+      return String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function mapKeyToField(k) {
+      if (/^(sno|srno|serial|serialno|billno|bookingno)$/.test(k)) return 'sno';
+      if (/^(name|guestname|guest|customer|customername|fullname)$/.test(k)) return 'name';
+      if (/^(mobile|mobileno|phone|phoneno|contact|contactno|whatsapp)$/.test(k)) return 'mobile';
+      if (/^(address|addressdistrict|district|city|location)$/.test(k)) return 'address';
+      if (/^(dob|dateofbirth|birthdate|birthday)$/.test(k)) return 'dob';
+      if (/^(bookingdate|bdate|dateofbooking|entrydate)$/.test(k)) return 'bookingDate';
+      if (/^(room|roomno|roomnos|rooms|roomnumber|roomnumbers)$/.test(k)) return 'roomNo';
+      if (/^(checkin|checkindate|ci|arrival|arrivaldate)$/.test(k)) return 'checkIn';
+      if (/^(checkout|checkoutdate|co|departure|departuredate)$/.test(k)) return 'checkOut';
+      if (/^(staynights|nights|night|totalnights|stay)$/.test(k)) return 'nights';
+      if (/^(tariffpernight|tarrifpernight|tariff|tarrif|rate|roomtariff|roomrate|pernight)$/.test(k)) return 'tariffPerNight';
+      if (/^(discount|disc|discpernight|discountpernight)$/.test(k)) return 'discPerNight';
+      if (/^(advanceamount|advanceamt|advance|adv|advamt)$/.test(k)) return 'advanceAmt';
+      if (/^(advancedate|advdate|dateofadvance)$/.test(k)) return 'advanceDate';
+      if (/^(airportpickup|pickup|airport|transfer|cab)$/.test(k)) return 'airportPickup';
+      if (/^(driverbed|driverbedcharge|drivercharge|driver)$/.test(k)) return 'driverBed';
+      if (/^(additionalbed|additionalbedcharges|addlbed|addlbedcharges|extrabed|extrabedcharge|extrabedcharges)$/.test(k)) return 'addlBed';
+      if (/^(mealsdrinks|meals|food|fooddrinks|drinks|restaurant|fnb)$/.test(k)) return 'mealsDrinks';
+      if (/^(otherservices|otherservicestotal|other|othercharges|extraservice|extraservices)$/.test(k)) return 'otherServices';
+      if (/^(checkoutpayment|checkoutpaid|bakipayment|finalpayment|settlement|settlementamount|settledamount)$/.test(k)) return 'checkoutPaid';
+      if (/^(settlementdate|settledate|paymentdate)$/.test(k)) return 'settlementDate';
+      if (/^(settlementmode|paymentmode|mode|paymode)$/.test(k)) return 'settlementMode';
+      if (/^(status|bookingstatus)$/.test(k)) return 'status';
+      if (/^(type|entrytype|bookingtype)$/.test(k)) return 'entryType';
+      if (/^(notes|note|remark|remarks)$/.test(k)) return 'notes';
+      return '';
+    }
+
+    function normalizeStatusValue(s) {
+      const t = String(s || '').trim().toLowerCase();
+      if (!t) return '';
+      if (t.includes('comp')) {
+        if (t.includes('done') || t.includes('complete')) return 'Completely Done';
+        return 'Complimentary';
+      }
+      if (t.includes('cancel')) return 'Booking Cancel';
+      if (t.includes('check') && t.includes('in')) return 'Checked-In';
+      if (t.includes('check') && t.includes('out')) return 'Completely Done';
+      if (t.includes('done') || t.includes('paid') || t.includes('settled')) return 'Completely Done';
+      if (t.includes('book')) return 'Booked';
+      return '';
+    }
+
+    function parsePastedBookingText(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return null;
+      const out = {};
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // Case A: Tab-separated Excel row(s)
+      if (lines.some(l => l.includes('\t'))) {
+        if (lines.length >= 2 && lines[0].includes('\t') && lines[1].includes('\t')) {
+          const headers = lines[0].split('\t').map(h => mapKeyToField(normalizeHeaderKey(h)));
+          const vals = lines[1].split('\t').map(v => v.trim());
+          const matchedHeaderCount = headers.filter(Boolean).length;
+          if (matchedHeaderCount >= 3) {
+            headers.forEach((field, idx) => {
+              if (field && vals[idx] !== undefined && vals[idx] !== '') out[field] = vals[idx];
+            });
+          } else {
+            // Treat first line as positional row
+            applyPositionalRow(lines[0].split('\t').map(v => v.trim()), out);
+          }
+        } else {
+          const rowLine = lines.find(l => l.includes('\t'));
+          applyPositionalRow(rowLine.split('\t').map(v => v.trim()), out);
+        }
+      } else {
+        // Case B: Key: Value / Key - Value lines (WhatsApp / Mobile text)
+        lines.forEach(line => {
+          const m = line.match(/^([^:=]+?)\s*[:=\-]\s*(.+)$/);
+          if (!m) return;
+          const field = mapKeyToField(normalizeHeaderKey(m[1]));
+          if (field) out[field] = m[2].trim();
+        });
+      }
+
+      if (Object.keys(out).length === 0) return null;
+
+      // Normalize dates & numbers carefully
+      const parsed = {
+        sno: out.sno || '',
+        name: out.name || '',
+        mobile: out.mobile ? String(out.mobile).replace(/[^\d+]/g, '') : '',
+        address: out.address || '',
+        dob: parseSmartDate(out.dob),
+        bookingDate: parseSmartDate(out.bookingDate),
+        roomNoRaw: out.roomNo || '',
+        checkIn: parseSmartDate(out.checkIn),
+        checkOut: parseSmartDate(out.checkOut),
+        nights: out.nights ? Math.max(1, Math.round(parseSmartMoney(out.nights))) : 0,
+        tariffPerNight: parseSmartMoney(out.tariffPerNight),
+        discPerNight: parseSmartMoney(out.discPerNight),
+        advanceAmt: parseSmartMoney(out.advanceAmt),
+        advanceDate: parseSmartDate(out.advanceDate),
+        airportPickup: parseSmartMoney(out.airportPickup),
+        driverBed: parseSmartMoney(out.driverBed),
+        addlBed: parseSmartMoney(out.addlBed),
+        mealsDrinks: parseSmartMoney(out.mealsDrinks),
+        otherServices: parseSmartMoney(out.otherServices),
+        checkoutPaid: parseSmartMoney(out.checkoutPaid),
+        settlementDate: parseSmartDate(out.settlementDate),
+        settlementMode: out.settlementMode || '',
+        status: normalizeStatusValue(out.status) || '',
+        entryType: String(out.entryType || '').toLowerCase().includes('walk') ? 'walkin' : '',
+        notes: out.notes || ''
+      };
+      if (parsed.checkIn && parsed.checkOut) {
+        parsed.nights = calcNightsBetween(parsed.checkIn, parsed.checkOut);
+      }
+      return parsed;
+    }
+
+    function applyPositionalRow(cols, out) {
+      // Exact standard column order from user's Room Booking Excel sheet
+      const order = [
+        'sno','name','mobile','address','dob','bookingDate','roomNo','checkIn','checkOut','nights',
+        'tariffPerNight','discPerNight','','','advanceAmt','advanceDate','airportPickup','driverBed',
+        'addlBed','mealsDrinks','otherServices','','','status'
+      ];
+      order.forEach((field, idx) => {
+        if (field && cols[idx] !== undefined && cols[idx] !== '') out[field] = cols[idx];
+      });
+    }
+
+    function previewPastedBooking() {
+      const raw = document.getElementById('paste-raw-input').value;
+      const box = document.getElementById('paste-preview-box');
+      const p = parsePastedBookingText(raw);
+      lastParsedPasteObj = p;
+      if (!p) {
+        box.innerHTML = `<span class="text-slate-500">Koi valid field detect nahi hua. Excel row ya <code>Name: ...</code> format me text paste karein.</span>`;
+        return;
+      }
+      const rows = [
+        ['Name', p.name || '-'],
+        ['Mobile No', p.mobile || '-'],
+        ['Address / District', p.address || '-'],
+        ['DOB', p.dob ? formatDMY(p.dob) : '-'],
+        ['Booking Date', p.bookingDate ? formatDMY(p.bookingDate) : '-'],
+        ['Room No', p.roomNoRaw || '-'],
+        ['Check In', p.checkIn ? formatDMY(p.checkIn) : '-'],
+        ['Check Out', p.checkOut ? formatDMY(p.checkOut) : '-'],
+        ['Stay Nights', p.nights || '-'],
+        ['Tariff / Night', fmtMoney(p.tariffPerNight)],
+        ['Discount / Night', fmtMoney(p.discPerNight)],
+        ['Advance Amt', fmtMoney(p.advanceAmt)],
+        ['Advance Date', p.advanceDate ? formatDMY(p.advanceDate) : '-'],
+        ['Airport Pickup', fmtMoney(p.airportPickup)],
+        ['Driver Bed', fmtMoney(p.driverBed)],
+        ['Addl. Bed', fmtMoney(p.addlBed)],
+        ['Meals & Drinks', fmtMoney(p.mealsDrinks)],
+        ['Other Services', fmtMoney(p.otherServices)],
+        ['Status', p.status || '(Default)']
+      ];
+      box.innerHTML = `<div class="font-extrabold text-emerald-800 mb-1.5">✓ Detected Fields Preview (Check karke OK dabayein):</div>` +
+        `<div class="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1">` +
+        rows.map(([k, v]) => `<div><span class="text-slate-500 font-semibold">${k}:</span> <strong class="text-slate-900">${escapeHtml(String(v))}</strong></div>`).join('') +
+        `</div>`;
+    }
+
+    function applyPastedBookingToForm(saveDirectly = false) {
+      const p = lastParsedPasteObj || parsePastedBookingText(document.getElementById('paste-raw-input').value);
+      if (!p) {
+        alert('Please paste valid Excel row or booking text first.');
+        return;
+      }
+      if (p.entryType === 'walkin') {
+        document.getElementById('f-entryType').value = 'walkin';
+        applyFormModeVisuals('walkin');
+      }
+      if (p.name) document.getElementById('f-name').value = p.name;
+      if (p.mobile) document.getElementById('f-mobile').value = p.mobile;
+      if (p.address) document.getElementById('f-address').value = p.address;
+      document.getElementById('f-dob').value = p.dob || '';
+      if (p.bookingDate) document.getElementById('f-bookingDate').value = p.bookingDate;
+      if (p.checkIn) document.getElementById('f-checkIn').value = p.checkIn;
+      if (p.checkOut) document.getElementById('f-checkOut').value = p.checkOut;
+      if (p.nights > 0) document.getElementById('f-nights').value = p.nights;
+      if (p.status) document.getElementById('f-status').value = p.status;
+      document.getElementById('f-advanceAmt').value = p.advanceAmt || 0;
+      document.getElementById('f-advanceDate').value = p.advanceDate || '';
+      document.getElementById('f-airportPickup').value = p.airportPickup || 0;
+      document.getElementById('f-driverBed').value = p.driverBed || 0;
+      document.getElementById('f-addlBed').value = p.addlBed || 0;
+      document.getElementById('f-mealsDrinks').value = p.mealsDrinks || 0;
+      document.getElementById('f-otherServices').value = p.otherServices || 0;
+      if (p.checkoutPaid > 0) document.getElementById('f-checkoutPaid').value = p.checkoutPaid;
+      if (p.settlementDate) document.getElementById('f-settlementDate').value = p.settlementDate;
+      if (p.settlementMode) document.getElementById('f-settlementMode').value = p.settlementMode;
+      if (p.notes) document.getElementById('f-notes').value = p.notes;
+
+      // Match & populate rooms (supports multiple rooms e.g. "101, 102" or "Room 201 & 202")
+      if (p.roomNoRaw) {
+        const tokens = p.roomNoRaw.replace(/rooms?|#/gi, '').split(/[,&+/\s]+/).map(x => x.trim()).filter(Boolean);
+        const perRoomTariff = (p.tariffPerNight > 0) ? p.tariffPerNight : 0;
+        const perRoomDisc = (p.discPerNight > 0) ? p.discPerNight : 0;
+        formSelectedRooms = tokens.map(tok => {
+          const cfg = roomsConfig.find(rc => rc.no.toLowerCase() === tok.toLowerCase());
+          return {
+            roomNo: cfg ? cfg.no : tok,
+            tariffPerNight: perRoomTariff || (cfg ? num(cfg.defaultTariff) : 0),
+            discPerNight: perRoomDisc
+          };
+        });
+      }
+
+      renderRoomSelectorUI();
+      recalcForm();
+      checkGuestExcessCredit();
+      closePasteBookingModal();
+      if (saveDirectly) {
+        const fakeEv = { preventDefault: () => {} };
+        handleBookingSubmit(fakeEv);
+        showToast('✓ Pasted booking directly saved!');
+      } else {
+        showToast('✓ Saare details form me fill ho gaye! Check karke Save Booking dabayein.');
+        document.getElementById('booking-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      scheduleSnap();
     }
 
     function exportBackupJSON() {
